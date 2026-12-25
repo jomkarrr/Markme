@@ -213,3 +213,17 @@ export async function getSubjectAttendanceCounts(): Promise<
     GROUP BY subject_id
   `);
 }
+
+/**
+ * Deletes the saved timetable and all attendance records from this device.
+ * Calendar events and app settings/theme are intentionally kept.
+ */
+export async function clearTimetableData(): Promise<void> {
+  const db = await getDatabase();
+
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM attendance_records');
+    await db.runAsync('DELETE FROM timetable_slots');
+    await db.runAsync('DELETE FROM subjects');
+  });
+}

@@ -13,15 +13,28 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   getAttendanceForDate,
+  getSubjectAttendanceCounts,
   getTimetable,
   saveAttendance,
+  type SubjectAttendanceCounts,
 } from '@/db/repository';
+import {
+  calculateAttendance,
+  type AttendanceSummary,
+  type AttendanceZone,
+} from '@/domain/attendance';
 import type {
   AttendanceStatus,
   CanonicalTimetable,
   TimetableSlot,
 } from '@/domain/timetable';
 import { useTheme } from '@/theme/use-theme';
+import {
+  canonicalDay,
+  formatPercent,
+  formatTime,
+  toDateKey,
+} from '@/utils/date-time';
 
 const statusOptions: { value: AttendanceStatus; label: string }[] = [
   { value: 'present', label: 'Present' },
@@ -29,23 +42,22 @@ const statusOptions: { value: AttendanceStatus; label: string }[] = [
   { value: 'no-class', label: 'No class' },
 ];
 
-function toDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+const zoneLabels: Record<AttendanceZone, string> = {
+  'no-data': 'No data',
+  safe: 'Safe',
+  careful: 'Careful',
+  danger: 'Danger',
+};
 
-function canonicalDay(date: Date) {
-  return ((date.getDay() + 6) % 7) + 1;
-}
-
-function formatTime(minute: number) {
-  const hours24 = Math.floor(minute / 60);
-  const minutes = minute % 60;
-  const period = hours24 >= 12 ? 'PM' : 'AM';
-  const hours12 = hours24 % 12 || 12;
-  return `${hours12}:${String(minutes).padStart(2, '0')} ${period}`;
+function decisionText(summary: AttendanceSummary): string {
+  if (summary.zone === 'no-data') return 'Mark lectures to see your decision.';
+  if (summary.mustAttend > 0) {
+    return `Attend next ${summary.mustAttend} lecture${summary.mustAttend === 1 ? '' : 's'} to recover.`;
+  }
+  if (summary.canSkip > 0) {
+    return `You can safely skip ${summary.canSkip} lecture${summary.canSkip === 1 ? '' : 's'}.`;
+  }
+  return 'Do not skip the next lecture.';
 }
 
 export default function AttendanceScreen() {
@@ -53,27 +65,35 @@ export default function AttendanceScreen() {
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [timetable, setTimetable] = useState<CanonicalTimetable | null>(null);
   const [statusBySlot, setStatusBySlot] = useState<Record<string, AttendanceStatus>>({});
+  const [counts, setCounts] = useState<SubjectAttendanceCounts[]>([]);
   const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
 
   const dateKey = toDateKey(selectedDate);
   const day = canonicalDay(selectedDate);
 
   const loadData = useCallback(async () => {
-    const [loadedTimetable, records] = await Promise.all([
+    const [loadedTimetable, records, loadedCounts] = await Promise.all([
       getTimetable(),
       getAttendanceForDate(dateKey),
+      getSubjectAttendanceCounts(),
     ]);
 
     setTimetable(loadedTimetable);
     setStatusBySlot(
       Object.fromEntries(records.map((record) => [record.slotId, record.status])),
     );
+    setCounts(loadedCounts);
   }, [dateKey]);
+
+  const refreshCounts = useCallback(async () => {
+    setCounts(await getSubjectAttendanceCounts());
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
       loadData().catch(() => {
         setTimetable({ version: 1, subjects: [], slots: [], warnings: [] });
+        setCounts([]);
       });
     }, [loadData]),
   );
@@ -88,6 +108,17 @@ export default function AttendanceScreen() {
     [timetable],
   );
 
+  const countsBySubject = useMemo(
+    () => new Map(counts.map((count) => [count.subjectId, count])),
+    [counts],
+  );
+
+  const overallSummary = useMemo(() => {
+    const present = counts.reduce((sum, count) => sum + count.present, 0);
+    const absent = counts.reduce((sum, count) => sum + count.absent, 0);
+    return calculateAttendance(present, absent, 75);
+  }, [counts]);
+
   function changeDate(days: number) {
     setSelectedDate((current) => {
       const next = new Date(current);
@@ -101,6 +132,7 @@ export default function AttendanceScreen() {
       setSavingSlotId(slot.id);
       await saveAttendance(slot.id, slot.subjectId, dateKey, status);
       setStatusBySlot((current) => ({ ...current, [slot.id]: status }));
+      await refreshCounts();
     } catch {
       Alert.alert('Attendance save nahi hui', 'Dobara try karo.');
     } finally {
@@ -120,6 +152,7 @@ export default function AttendanceScreen() {
         ...current,
         ...Object.fromEntries(todaySlots.map((slot) => [slot.id, 'present' as const])),
       }));
+      await refreshCounts();
     } catch {
       Alert.alert('Attendance save nahi hui', 'Dobara try karo.');
     } finally {
@@ -131,16 +164,26 @@ export default function AttendanceScreen() {
     if (!selected) {
       return { backgroundColor: colors.surfaceContainer, color: colors.textPrimary };
     }
-
     if (status === 'present') {
       return { backgroundColor: colors.successSubtle, color: colors.onSuccessSubtle };
     }
-
     if (status === 'absent') {
       return { backgroundColor: colors.dangerSubtle, color: colors.onDangerSubtle };
     }
-
     return { backgroundColor: colors.warningSubtle, color: colors.onWarningSubtle };
+  }
+
+  function zoneColors(zone: AttendanceZone) {
+    if (zone === 'safe') {
+      return { backgroundColor: colors.successSubtle, color: colors.onSuccessSubtle };
+    }
+    if (zone === 'danger') {
+      return { backgroundColor: colors.dangerSubtle, color: colors.onDangerSubtle };
+    }
+    if (zone === 'careful') {
+      return { backgroundColor: colors.warningSubtle, color: colors.onWarningSubtle };
+    }
+    return { backgroundColor: colors.surfaceContainer, color: colors.textSecondary };
   }
 
   if (!timetable) {
@@ -151,10 +194,40 @@ export default function AttendanceScreen() {
     );
   }
 
+  const overallZone = zoneColors(overallSummary.zone);
+
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={[styles.title, { color: colors.textPrimary }]}>Attendance</Text>
+
+        <View
+          style={[
+            styles.summaryCard,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}>
+          <View style={styles.summaryHeader}>
+            <View>
+              <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>
+                Overall attendance
+              </Text>
+              <Text style={[styles.summaryPercent, { color: colors.textPrimary }]}>
+                {formatPercent(overallSummary.percentage)}
+              </Text>
+            </View>
+            <View style={[styles.zoneBadge, { backgroundColor: overallZone.backgroundColor }]}>
+              <Text style={{ color: overallZone.color, fontWeight: '800' }}>
+                {zoneLabels[overallSummary.zone]}
+              </Text>
+            </View>
+          </View>
+          <Text style={{ color: colors.textSecondary }}>
+            {overallSummary.present} present • {overallSummary.absent} absent • Target 75%
+          </Text>
+          <Text style={[styles.decision, { color: colors.textPrimary }]}>
+            {decisionText(overallSummary)}
+          </Text>
+        </View>
 
         <View style={styles.dateRow}>
           <Pressable
@@ -162,7 +235,6 @@ export default function AttendanceScreen() {
             style={[styles.dateButton, { backgroundColor: colors.surfaceContainer }]}>
             <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>‹</Text>
           </Pressable>
-
           <Text style={[styles.dateText, { color: colors.textPrimary }]}>
             {selectedDate.toLocaleDateString('en-IN', {
               weekday: 'long',
@@ -170,7 +242,6 @@ export default function AttendanceScreen() {
               month: 'short',
             })}
           </Text>
-
           <Pressable
             onPress={() => changeDate(1)}
             style={[styles.dateButton, { backgroundColor: colors.surfaceContainer }]}>
@@ -224,12 +295,10 @@ export default function AttendanceScreen() {
                   {'  •  '}
                   {selectedStatus === 'pending' ? 'Pending' : selectedStatus}
                 </Text>
-
                 <View style={styles.statusRow}>
                   {statusOptions.map((option) => {
                     const selected = selectedStatus === option.value;
                     const buttonColors = statusColors(option.value, selected);
-
                     return (
                       <Pressable
                         key={option.value}
@@ -250,6 +319,55 @@ export default function AttendanceScreen() {
             );
           })
         )}
+
+        {timetable.subjects.length > 0 ? (
+          <>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Subject summary
+            </Text>
+            {timetable.subjects.map((subject) => {
+              const count = countsBySubject.get(subject.id);
+              const summary = calculateAttendance(
+                count?.present ?? 0,
+                count?.absent ?? 0,
+                subject.targetPercent,
+              );
+              const badge = zoneColors(summary.zone);
+
+              return (
+                <View
+                  key={subject.id}
+                  style={[
+                    styles.card,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}>
+                  <View style={styles.summaryHeader}>
+                    <View style={styles.subjectHeaderText}>
+                      <Text style={[styles.subject, { color: colors.textPrimary }]}>
+                        {subject.name}
+                      </Text>
+                      <Text style={{ color: colors.textSecondary }}>
+                        {subject.code} • Target {subject.targetPercent}%
+                      </Text>
+                    </View>
+                    <View style={[styles.zoneBadge, { backgroundColor: badge.backgroundColor }]}>
+                      <Text style={{ color: badge.color, fontWeight: '800' }}>
+                        {formatPercent(summary.percentage)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={{ color: colors.textSecondary }}>
+                    {summary.present} present • {summary.absent} absent •{' '}
+                    {zoneLabels[summary.zone]}
+                  </Text>
+                  <Text style={[styles.decision, { color: colors.textPrimary }]}>
+                    {decisionText(summary)}
+                  </Text>
+                </View>
+              );
+            })}
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -260,6 +378,19 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   container: { padding: 24, paddingBottom: 120, gap: 18 },
   title: { fontSize: 34, fontWeight: '800' },
+  sectionTitle: { fontSize: 22, fontWeight: '800', marginTop: 8 },
+  summaryCard: { padding: 20, borderWidth: 1, borderRadius: 24, gap: 10 },
+  summaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  summaryLabel: { fontSize: 14, fontWeight: '700' },
+  summaryPercent: { fontSize: 40, fontWeight: '800' },
+  subjectHeaderText: { flex: 1, gap: 3 },
+  zoneBadge: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
+  decision: { fontWeight: '700', lineHeight: 21 },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',

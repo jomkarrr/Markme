@@ -1,56 +1,112 @@
-# Welcome to your Expo app 👋
+# MarkMe
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Any timetable format in. One clean timetable and attendance decision out.**
 
-## Get started
+MarkMe is a local-first attendance and timetable app for students from any university. The goal is to let a student upload a timetable in Excel/CSV or PDF, convert it into one canonical MarkMe format, review and correct the result, and then use it for daily attendance decisions.
 
-1. Install dependencies
+No login. No university-portal password. Your timetable and attendance stay on your device.
 
-   ```bash
-   npm install
-   ```
+## Current status
 
-2. Start the app
+MarkMe is under active development. The current build includes:
 
-   ```bash
-   npx expo start
-   ```
+- Expo Router app with Home, Attendance, Timetable, and Calendar tabs
+- Demo timetable that can be loaded into the local database
+- Weekly timetable view grouped by day
+- Date-wise attendance marking: Present, Absent, No class, and Pending
+- Mark-all-present for a day
+- Subject-wise and overall attendance summaries
+- Safe-bunk and must-attend calculations
+- Home dashboard with overall attendance, today's lectures, pending marking, and next lecture
+- System / Light / Dark appearance modes
+- Pure black OLED option for dark theme
+- Graphite, Indigo, Ocean, and Violet colour palettes
+- Local delete control for timetable and attendance data
 
-In the output, you'll find options to open the app in a
+Excel/CSV import, text-PDF import, manual timetable building, import preview/correction, calendar events, reminders, backup/export, and the what-if simulator are planned next. They are not complete in the current build yet.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Attendance logic
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+Only marked lectures count toward the percentage:
 
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+percentage = Present / (Present + Absent) × 100
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+`Pending` and `No class` are excluded. MarkMe also calculates:
 
-### Other setup steps
+- how many lectures can be safely skipped while staying at or above the target;
+- how many lectures must be attended to recover to the target;
+- whether a subject is in the safe, careful, or danger zone.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+The default target is 75%, and each subject can carry its own target percentage.
 
-## Learn more
+## Tech stack
 
-To learn more about developing your project with Expo, look at the following resources:
+- React Native + Expo + TypeScript
+- Expo Router with native tabs
+- `expo-sqlite` for the local database
+- Zustand for app/theme state
+- AsyncStorage for persisted theme preferences
+- Zod is included for upcoming import/backup validation
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+MarkMe is intentionally **local-first and no-login**. There is no Supabase, cloud account, backend, or university-portal scraping in the current architecture.
 
-## Join the community
+## Run locally
 
-Join our community of developers creating universal apps.
+Install dependencies:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npm install
+```
+
+Start Expo:
+
+```bash
+npx expo start
+```
+
+Then open the app with Expo Go, an Android emulator, or an iOS simulator using the options shown by Expo.
+
+Type-check:
+
+```bash
+npx tsc --noEmit
+```
+
+Lint:
+
+```bash
+npx expo lint
+```
+
+## Project structure
+
+```text
+src/
+  app/        Expo Router screens
+  components/ Shared UI and native tabs
+  db/         SQLite setup and repository functions
+  domain/     Canonical timetable types and attendance logic
+  importer/   Upcoming Excel/PDF import engine
+  store/      Zustand stores
+  theme/      Theme tokens and useTheme hook
+  utils/      Date/time helpers
+```
+
+## Roadmap
+
+1. Excel/CSV timetable import with format detection
+2. Text-based PDF timetable import
+3. Import preview, correction, and confirmation
+4. Manual timetable builder
+5. Calendar holidays, exams, and no-class blocks
+6. What-if bunk simulator
+7. Local reminders and weekly summary
+8. Backup export/import
+9. Real timetable sample testing and parser accuracy improvements
+10. VIT FFCS slot-mapping pack
+
+## Privacy
+
+Timetable and attendance data are stored locally in SQLite on the device. MarkMe does not ask for a university-portal password and does not upload attendance data to a server.
