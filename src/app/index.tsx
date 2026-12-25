@@ -1,31 +1,66 @@
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { replaceTimetable } from '@/db/repository';
+import { demoTimetable } from '@/domain/demo-timetable';
 import { useThemeStore } from '@/store/theme-store';
 import { useTheme } from '@/theme/use-theme';
 
 const options = [
   {
+    id: 'excel',
     title: 'Upload Excel / CSV',
     description: 'University timetable spreadsheet se import karo',
   },
   {
+    id: 'pdf',
     title: 'Upload PDF',
     description: 'Text-based timetable PDF se import karo',
   },
   {
+    id: 'manual',
     title: 'Build manually',
     description: 'Subjects aur lectures khud add karo',
   },
   {
+    id: 'demo',
     title: 'Try demo timetable',
     description: 'Sample timetable ke saath app explore karo',
   },
-];
+] as const;
 
 export default function HomeScreen() {
+  const router = useRouter();
   const { colors, isDark } = useTheme();
   const setThemeMode = useThemeStore((state) => state.setThemeMode);
+  const [loadingDemo, setLoadingDemo] = useState(false);
+
+  async function handleOption(id: (typeof options)[number]['id'], title: string) {
+    if (id !== 'demo') {
+      Alert.alert(title, 'Ye flow agle steps me connect karenge.');
+      return;
+    }
+
+    try {
+      setLoadingDemo(true);
+      await replaceTimetable(demoTimetable);
+      router.push('/timetable');
+    } catch {
+      Alert.alert('Demo load nahi hua', 'Database me kuch problem aayi. Dobara try karo.');
+    } finally {
+      setLoadingDemo(false);
+    }
+  }
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
@@ -50,21 +85,25 @@ export default function HomeScreen() {
         <View style={styles.options}>
           {options.map((option) => (
             <Pressable
-              key={option.title}
-              onPress={() =>
-                Alert.alert(option.title, 'Ye flow agle steps me connect karenge.')
-              }
+              key={option.id}
+              disabled={loadingDemo}
+              onPress={() => handleOption(option.id, option.title)}
               style={({ pressed }) => [
                 styles.card,
                 {
                   backgroundColor: colors.card,
                   borderColor: colors.border,
-                  opacity: pressed ? 0.75 : 1,
+                  opacity: pressed || loadingDemo ? 0.75 : 1,
                 },
               ]}>
-              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-                {option.title}
-              </Text>
+              <View style={styles.cardHeader}>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  {option.title}
+                </Text>
+                {option.id === 'demo' && loadingDemo ? (
+                  <ActivityIndicator color={colors.accent} />
+                ) : null}
+              </View>
               <Text style={{ color: colors.textSecondary }}>{option.description}</Text>
             </Pressable>
           ))}
@@ -96,6 +135,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 24,
     gap: 6,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   cardTitle: { fontSize: 19, fontWeight: '700' },
   privacy: { textAlign: 'center', fontSize: 13 },
