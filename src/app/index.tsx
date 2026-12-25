@@ -1,98 +1,102 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useThemeStore } from '@/store/theme-store';
+import { useTheme } from '@/theme/use-theme';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+const options = [
+  {
+    title: 'Upload Excel / CSV',
+    description: 'University timetable spreadsheet se import karo',
+  },
+  {
+    title: 'Upload PDF',
+    description: 'Text-based timetable PDF se import karo',
+  },
+  {
+    title: 'Build manually',
+    description: 'Subjects aur lectures khud add karo',
+  },
+  {
+    title: 'Try demo timetable',
+    description: 'Sample timetable ke saath app explore karo',
+  },
+];
 
 export default function HomeScreen() {
+  const { colors, isDark } = useTheme();
+  const setThemeMode = useThemeStore((state) => state.setThemeMode);
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={[styles.logo, { color: colors.textPrimary }]}>MarkMe</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+              Any timetable format in. One clean timetable and attendance decision out.
+            </Text>
+          </View>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+          <Pressable
+            onPress={() => setThemeMode(isDark ? 'light' : 'dark')}
+            style={[styles.themeButton, { backgroundColor: colors.surfaceContainer }]}>
+            <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>
+              {isDark ? 'Light' : 'Dark'}
+            </Text>
+          </Pressable>
+        </View>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+        <View style={styles.options}>
+          {options.map((option) => (
+            <Pressable
+              key={option.title}
+              onPress={() =>
+                Alert.alert(option.title, 'Ye flow agle steps me connect karenge.')
+              }
+              style={({ pressed }) => [
+                styles.card,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.75 : 1,
+                },
+              ]}>
+              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                {option.title}
+              </Text>
+              <Text style={{ color: colors.textSecondary }}>{option.description}</Text>
+            </Pressable>
+          ))}
+        </View>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+        <Text style={[styles.privacy, { color: colors.textSecondary }]}>
+          No login needed. Your timetable stays on this device.
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+  safeArea: { flex: 1 },
+  container: { padding: 24, paddingBottom: 120, gap: 28 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  headerText: { flex: 1, gap: 8 },
+  logo: { fontSize: 42, fontWeight: '800' },
+  subtitle: { fontSize: 16, lineHeight: 23 },
+  themeButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
   },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+  options: { gap: 14 },
+  card: {
+    padding: 20,
+    borderWidth: 1,
+    borderRadius: 24,
+    gap: 6,
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  cardTitle: { fontSize: 19, fontWeight: '700' },
+  privacy: { textAlign: 'center', fontSize: 13 },
 });
