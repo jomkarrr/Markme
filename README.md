@@ -11,6 +11,15 @@ No login. No university-portal password. Your timetable and attendance stay on y
 MarkMe is under active development. The current build includes:
 
 - Expo Router app with Home, Attendance, Timetable, and Calendar tabs
+- Excel/CSV timetable import (.xlsx, .xls, .csv) parsed entirely on-device:
+  multi-sheet workbooks pick the most timetable-like sheet, merged cells are
+  handled, and both grid layouts (days across / days down) and subject-list
+  layouts are detected with a confidence score
+- Import preview with detected format, warnings for auto-filled fields
+  (room `TBA`, generated subject codes, inferred end times), and editing of
+  subject name/code plus lecture day, time, and room before confirming;
+  nothing is saved until confirmation, and replacing an existing timetable
+  warns that attendance history will be deleted
 - Demo timetable that can be loaded into the local database
 - Weekly timetable view grouped by day
 - Date-wise attendance marking: Present, Absent, No class, and Pending
@@ -23,7 +32,7 @@ MarkMe is under active development. The current build includes:
 - Graphite, Indigo, Ocean, and Violet colour palettes
 - Local delete control for timetable and attendance data
 
-Excel/CSV import, text-PDF import, manual timetable building, import preview/correction, calendar events, reminders, backup/export, and the what-if simulator are planned next. They are not complete in the current build yet.
+Text-PDF import, manual timetable building, calendar events, reminders, backup/export, and the what-if simulator are planned next. They are not complete in the current build yet. The Excel/CSV parser is currently validated on synthetic fixtures; real university timetable samples still need testing.
 
 ## Attendance logic
 
@@ -48,7 +57,8 @@ The default target is 75%, and each subject can carry its own target percentage.
 - `expo-sqlite` for the local database
 - Zustand for app/theme state
 - AsyncStorage for persisted theme preferences
-- Zod is included for upcoming import/backup validation
+- SheetJS (`xlsx`) for on-device spreadsheet parsing
+- Zod is included for upcoming backup validation
 
 MarkMe is intentionally **local-first and no-login**. There is no Supabase, cloud account, backend, or university-portal scraping in the current architecture.
 
@@ -80,6 +90,12 @@ Lint:
 npx expo lint
 ```
 
+Importer tests (synthetic grid/list/XLSX/CSV fixtures):
+
+```bash
+npm run test:importer
+```
+
 ## Project structure
 
 ```text
@@ -88,7 +104,7 @@ src/
   components/ Shared UI and native tabs
   db/         SQLite setup and repository functions
   domain/     Canonical timetable types and attendance logic
-  importer/   Upcoming Excel/PDF import engine
+  importer/   Excel/CSV import engine (PDF planned)
   store/      Zustand stores
   theme/      Theme tokens and useTheme hook
   utils/      Date/time helpers
@@ -96,9 +112,9 @@ src/
 
 ## Roadmap
 
-1. Excel/CSV timetable import with format detection
-2. Text-based PDF timetable import
-3. Import preview, correction, and confirmation
+1. ~~Excel/CSV timetable import with format detection~~ ✅
+2. ~~Import preview, correction, and confirmation~~ ✅ (for Excel/CSV)
+3. Text-based PDF timetable import
 4. Manual timetable builder
 5. Calendar holidays, exams, and no-class blocks
 6. What-if bunk simulator

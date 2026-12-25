@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import * as XLSX from 'xlsx';
+
+import { parseGrid } from '../src/importer/adapters.ts';
+import { parseTimeRange } from '../src/importer/normalize.ts';
+import { parseSpreadsheetBase64 } from '../src/importer/spreadsheet.ts';
+
+test('time shorthand normalization', () => {
+  assert.deepEqual(parseTimeRange('9-10'), {
+    startMinute: 540,
+    endMinute: 600,
+    inferredEnd: false,
+  });
+  assert.deepEqual(parseTimeRange('2-3 PM'), {
+    startMinute: 840,
+    endMinute: 900,
+    inferredEnd: false,
+  });
+  assert.deepEqual(parseTimeRange('11-12'), {
+    startMinute: 660,
+    endMinute: 720,
+    inferredEnd: false,
+  });
+});
+
+test('days-down grid adapter merges adjacent lab periods', () => {
+  const result = parseGrid([
+    ['Day', '09:00-10:00', '10:00-11:00'],
+    ['Monday', 'DSA / AB1-101', 'DBMS / AB1-204'],
+    ['Tuesday', 'DBMS / AB1-204', 'DSA / AB1-101'],
+    ['Wednesday', 'OS Lab / Lab 3', 'OS Lab / Lab 3'],
+  ]);
+  assert.equal(result.detection.adapterId, 'grid');
+  assert.equal(result.timetable.slots.length, 5); // adjacent OS Lab merged
+  const lab = result.timetable.slots.find((slot) => slot.day === 3);
+  assert.equal(lab?.startMinute, 540);
+  assert.equal(lab?.endMinute, 660);
+  const labSubject = result.timetable.subjects.find(
+    (subject) => subject.id === lab?.subjectId,
+  );
+  assert.equal(labSubject?.kind, 'lab');
+});
+
+test('days-across grid adapter with generated code and TBA room', () => {
+  const result = parseGrid([
+    ['Time', 'Monday', 'Tuesday', 'Wednesday'],
+    ['09:00-10:00', 'Data Structures', 'DBMS', 'Lunch'],
+    ['10:00-11:00', 'CSE2004 DBMS / AB1-204', 'Data Structures', 'Operating Systems'],
+    ['11:00-12:00', 'Maths', 'Maths', 'Maths'],
+  ]);
+  assert.equal(result.detection.adapterId, 'grid');
+  assert.equal(result.timetable.slots.length, 8);
+  const dsa = result.timetable.subjects.find(
+    (subject) => subject.name === 'Data Structures',
+  );
+  assert.equal(dsa?.code, 'DS'); // auto-generated from initials
+  const dsaSlot = result.timetable.slots.find((slot) => slot.subjectId === dsa?.id);
+  assert.equal(dsaSlot?.room, 'TBA');
+  assert.ok(dsaSlot?.warnings.includes('Room auto-filled as TBA'));
+  assert.ok(dsaSlot?.warnings.includes('Subject code auto-generated'));
+});
+
+test('list adapter with schedule cells and explicit columns', () => {
+  const result = parseGrid([
+    ['Subject', 'Code', 'Schedule', 'Room', 'Faculty', 'Division'],
+    ['Data Structures', 'CSE2001', 'Mon 9-10, Wed 11-12', 'AB1-101', 'Dr. Sharma', 'A'],
+    ['Operating Systems Lab', 'CSE2005', 'Tue 14:00-16:00', 'Lab 3', 'Dr. Khan', 'A'],
+  ]);
+  assert.equal(result.detection.adapterId, 'list');
+  assert.equal(result.timetable.subjects.length, 2);
+  assert.equal(result.timetable.slots.length, 3);
+  const dsa = result.timetable.subjects.find((subject) => subject.code === 'CSE2001');
+  assert.equal(dsa?.faculty, 'Dr. Sharma');
+  assert.ok(result.timetable.slots.every((slot) => slot.group === 'A'));
+  assert.ok(result.timetable.slots.every((slot) => slot.room !== 'TBA'));
+});
+
+test('xlsx: most timetable-like sheet wins, merged lab span merged', () => {
+  const workbook = XLSX.utils.book_new();
+  const notes = XLSX.utils.aoa_to_sheet([
+    ['Notice'],
+    ['Classes start Monday'],
+    ['Bring ID card'],
+  ]);
+  XLSX.utils.book_append_sheet(workbook, notes, 'Notes');
+
+  const timetable = XLSX.utils.aoa_to_sheet([
+    ['Day', '09:00-10:00', '10:00-11:00', '11:00-12:00'],
+    ['Monday', 'DSA / AB1-101', 'AI Lab / Lab 3', 'AI Lab / Lab 3'],
+    ['Tuesday', 'DBMS / AB1-204', 'DSA / AB1-101', 'Maths'],
+    ['Wednesday', 'OS / AB1-305', 'DBMS / AB1-204', 'DSA / AB1-101'],
+  ]);
+  // Merge the two AI Lab cells like a real timetable would.
+  timetable['!merges'] = [{ s: { r: 1, c: 2 }, e: { r: 1, c: 3 } }];
+  XLSX.utils.book_append_sheet(workbook, timetable, 'Timetable');
+
+  const base64 = XLSX.write(workbook, { type: 'base64', bookType: 'xlsx' }) as string;
+  const pending = parseSpreadsheetBase64(base64, 'timetable.xlsx');
+
+  assert.equal(pending.meta.sheetName, 'Timetable');
+  assert.equal(pending.meta.adapter, 'grid');
+  assert.equal(pending.timetable.slots.length, 8);
+  const mondayLab = pending.timetable.slots.find(
+    (slot) => slot.day === 1 && slot.startMinute === 600,
+  );
+  assert.equal(mondayLab?.endMinute, 720);
+  assert.ok(
+    pending.timetable.warnings.some((warning) => warning.includes('Sheet selected')),
+  );
+});
+
+test('csv list import', () => {
+  const csv = [
+    'Subject,Code,Day,Time,Room,Faculty,Division',
+    'Data Structures,CSE2001,Monday,09:00-10:00,AB1-101,Dr. Sharma,A',
+    'DBMS,CSE2004,Tuesday,10:00-11:00,AB1-204,Prof. Verma,A',
+    'Operating Systems Lab,CSE2005,Wednesday,11:00-13:00,Lab 3,Dr. Khan,A',
+    'Digital Electronics,ECE2002,Thursday,14:00-15:00,AB2-110,,A',
+  ].join('\n');
+  const pending = parseSpreadsheetBase64(
+    Buffer.from(csv, 'utf8').toString('base64'),
+    'list-timetable.csv',
+  );
+  assert.equal(pending.meta.adapter, 'list');
+  assert.equal(pending.timetable.subjects.length, 4);
+  assert.equal(pending.timetable.slots.length, 4);
+  const lab = pending.timetable.slots.find((slot) => slot.day === 3);
+  assert.equal((lab?.endMinute ?? 0) - (lab?.startMinute ?? 0), 120);
+});
+
+test('unknown format yields no slots and a warning', () => {
+  const result = parseGrid([
+    ['Hello', 'World'],
+    ['Foo', 'Bar'],
+  ]);
+  assert.equal(result.detection.adapterId, 'unknown');
+  assert.equal(result.timetable.slots.length, 0);
+  assert.ok(result.timetable.warnings.length > 0);
+});

@@ -25,6 +25,8 @@ import type {
   CanonicalTimetable,
   TimetableSlot,
 } from '@/domain/timetable';
+import { pickSpreadsheetTimetable } from '@/importer/pick-spreadsheet';
+import { useImportStore } from '@/store/import-store';
 import { useThemeStore } from '@/store/theme-store';
 import { useTheme } from '@/theme/use-theme';
 import {
@@ -88,6 +90,8 @@ export default function HomeScreen() {
   const { colors, isDark } = useTheme();
   const setThemeMode = useThemeStore((state) => state.setThemeMode);
   const [loadingDemo, setLoadingDemo] = useState(false);
+  const [loadingImport, setLoadingImport] = useState(false);
+  const setPendingImport = useImportStore((state) => state.setPending);
   const [timetable, setTimetable] = useState<CanonicalTimetable | null>(null);
   const [counts, setCounts] = useState<SubjectAttendanceCounts[]>([]);
   const [todayRecords, setTodayRecords] = useState<AttendanceRecord[]>([]);
@@ -161,7 +165,36 @@ export default function HomeScreen() {
     }
   }
 
+  async function importSpreadsheet() {
+    try {
+      setLoadingImport(true);
+      const pending = await pickSpreadsheetTimetable();
+      if (!pending) return; // user cancelled the picker
+      if (!pending.timetable.slots.length) {
+        Alert.alert(
+          'Timetable samajh nahi aaya',
+          pending.timetable.warnings[0] ??
+            'Is file me lectures detect nahi hue. Dusri Excel/CSV file try karo.',
+        );
+        return;
+      }
+      setPendingImport(pending);
+      router.push('/import-preview');
+    } catch (error) {
+      Alert.alert(
+        'Import nahi hua',
+        error instanceof Error ? error.message : 'File read karne me problem aayi.',
+      );
+    } finally {
+      setLoadingImport(false);
+    }
+  }
+
   function handleOption(id: OptionId, title: string) {
+    if (id === 'excel') {
+      importSpreadsheet();
+      return;
+    }
     if (id !== 'demo') {
       Alert.alert(title, 'Ye flow agle steps me connect karenge.');
       return;
@@ -207,14 +240,14 @@ export default function HomeScreen() {
       {options.map((option) => (
         <Pressable
           key={option.id}
-          disabled={loadingDemo}
+          disabled={loadingDemo || loadingImport}
           onPress={() => handleOption(option.id, option.title)}
           style={({ pressed }) => [
             styles.card,
             {
               backgroundColor: colors.card,
               borderColor: colors.border,
-              opacity: pressed || loadingDemo ? 0.75 : 1,
+              opacity: pressed || loadingDemo || loadingImport ? 0.75 : 1,
             },
           ]}>
           <View style={styles.cardHeader}>
@@ -223,7 +256,8 @@ export default function HomeScreen() {
                 ? 'Reset with demo timetable'
                 : option.title}
             </Text>
-            {option.id === 'demo' && loadingDemo ? (
+            {(option.id === 'demo' && loadingDemo) ||
+            (option.id === 'excel' && loadingImport) ? (
               <ActivityIndicator color={colors.accent} />
             ) : null}
           </View>
