@@ -26,6 +26,12 @@ import type {
   TimetableSlot,
 } from '@/domain/timetable';
 import { pickSpreadsheetTimetable } from '@/importer/pick-spreadsheet';
+import {
+  PdfImportWebView,
+  pickAndStagePdfTimetable,
+  type PdfImportJob,
+} from '@/importer/pdf-import';
+import type { PendingImport } from '@/importer/types';
 import { useImportStore } from '@/store/import-store';
 import { useThemeStore } from '@/store/theme-store';
 import { useTheme } from '@/theme/use-theme';
@@ -91,6 +97,8 @@ export default function HomeScreen() {
   const setThemeMode = useThemeStore((state) => state.setThemeMode);
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [loadingImport, setLoadingImport] = useState(false);
+  const [loadingPdf, setLoadingPdf] = useState(false);
+  const [pdfJob, setPdfJob] = useState<PdfImportJob | null>(null);
   const setPendingImport = useImportStore((state) => state.setPending);
   const [timetable, setTimetable] = useState<CanonicalTimetable | null>(null);
   const [counts, setCounts] = useState<SubjectAttendanceCounts[]>([]);
@@ -190,9 +198,54 @@ export default function HomeScreen() {
     }
   }
 
+  async function importPdf() {
+    try {
+      setLoadingPdf(true);
+      const job = await pickAndStagePdfTimetable();
+      if (!job) {
+        setLoadingPdf(false);
+        return; // user cancelled the picker
+      }
+      // The hidden PdfImportWebView extracts text on-device and calls back
+      // through handlePdfSuccess/handlePdfError; loading stays on until then.
+      setPdfJob(job);
+    } catch (error) {
+      setLoadingPdf(false);
+      Alert.alert(
+        'PDF import nahi hua',
+        error instanceof Error ? error.message : 'PDF file read karne me problem aayi.',
+      );
+    }
+  }
+
+  function handlePdfSuccess(pending: PendingImport) {
+    setPdfJob(null);
+    setLoadingPdf(false);
+    if (!pending.timetable.slots.length) {
+      Alert.alert(
+        'Timetable samajh nahi aaya',
+        pending.timetable.warnings[0] ??
+          'Is PDF me lectures detect nahi hue. Dusri text-based PDF ya Excel/CSV try karo.',
+      );
+      return;
+    }
+    setPendingImport(pending);
+    router.push('/import-preview');
+  }
+
+  function handlePdfError(error: Error) {
+    setPdfJob(null);
+    setLoadingPdf(false);
+    Alert.alert('PDF import nahi hua', error.message);
+  }
+
   function handleOption(id: OptionId, title: string) {
     if (id === 'excel') {
       importSpreadsheet();
+      return;
+    }
+    if (id === 'pdf') {
+      importPdf();
       return;
     }
     if (id === 'manual') {
@@ -244,14 +297,14 @@ export default function HomeScreen() {
       {options.map((option) => (
         <Pressable
           key={option.id}
-          disabled={loadingDemo || loadingImport}
+          disabled={loadingDemo || loadingImport || loadingPdf}
           onPress={() => handleOption(option.id, option.title)}
           style={({ pressed }) => [
             styles.card,
             {
               backgroundColor: colors.card,
               borderColor: colors.border,
-              opacity: pressed || loadingDemo || loadingImport ? 0.75 : 1,
+              opacity: pressed || loadingDemo || loadingImport || loadingPdf ? 0.75 : 1,
             },
           ]}>
           <View style={styles.cardHeader}>
@@ -261,7 +314,8 @@ export default function HomeScreen() {
                 : option.title}
             </Text>
             {(option.id === 'demo' && loadingDemo) ||
-            (option.id === 'excel' && loadingImport) ? (
+            (option.id === 'excel' && loadingImport) ||
+            (option.id === 'pdf' && loadingPdf) ? (
               <ActivityIndicator color={colors.accent} />
             ) : null}
           </View>
@@ -404,9 +458,16 @@ export default function HomeScreen() {
         )}
 
         <Text style={[styles.privacy, { color: colors.textSecondary }]}>
-          No login needed. Your timetable stays on this device.
+          No login needed. Excel/CSV and PDF are read on this device; your timetable stays here.
         </Text>
       </ScrollView>
+      {pdfJob ? (
+        <PdfImportWebView
+          job={pdfJob}
+          onSuccess={handlePdfSuccess}
+          onError={handlePdfError}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

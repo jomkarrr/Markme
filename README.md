@@ -15,6 +15,14 @@ MarkMe is under active development. The current build includes:
   multi-sheet workbooks pick the most timetable-like sheet, merged cells are
   handled, and both grid layouts (days across / days down) and subject-list
   layouts are detected with a confidence score
+- Text-based PDF timetable import, also entirely on-device: the picked PDF
+  (max 10 MB, first 20 pages) is staged in a private cache folder with the
+  bundled pdf.js reader and read by a hidden local-only WebView — no CDN,
+  no upload, no network. Positioned text is clustered into a grid and run
+  through the same adapters and preview as Excel/CSV. Password-protected
+  PDFs are rejected with a clear message, and scanned/photo PDFs (no
+  selectable text) explain that OCR is coming later instead of failing
+  silently. The staged PDF copy is deleted after extraction
 - Import preview with detected format, warnings for auto-filled fields
   (room `TBA`, generated subject codes, inferred end times), and editing of
   subject name/code plus lecture day, time, and room before confirming;
@@ -44,7 +52,7 @@ MarkMe is under active development. The current build includes:
 - Graphite, Indigo, Ocean, and Violet colour palettes
 - Local delete control for timetable and attendance data
 
-Text-PDF import, reminders, and backup/export are planned next. They are not complete in the current build yet. The Excel/CSV parser is currently validated on synthetic fixtures; real university timetable samples still need testing.
+Reminders and backup/export are planned next; they are not complete in the current build yet. The Excel/CSV and PDF parsers are currently validated on synthetic fixtures; real university timetable samples and on-device PDF import still need testing.
 
 ## Attendance logic
 
@@ -70,7 +78,10 @@ The default target is 75%, and each subject can carry its own target percentage.
 - Zustand for app/theme state
 - AsyncStorage for persisted theme preferences
 - SheetJS (`xlsx`) for on-device spreadsheet parsing
-- Zod is included for upcoming backup validation
+- Mozilla pdf.js (`pdfjs-dist`) staged as local assets and run in a hidden
+  `react-native-webview` for on-device text-PDF extraction
+- `expo-asset` + `expo-file-system` for staging the PDF reader in cache
+- Zod for validating WebView extraction messages (and upcoming backup data)
 
 MarkMe is intentionally **local-first and no-login**. There is no Supabase, cloud account, backend, or university-portal scraping in the current architecture.
 
@@ -102,7 +113,7 @@ Lint:
 npx expo lint
 ```
 
-Importer tests (synthetic grid/list/XLSX/CSV fixtures):
+Importer tests (synthetic grid/list/XLSX/CSV/PDF-text fixtures):
 
 ```bash
 npm run test:importer
@@ -116,7 +127,7 @@ src/
   components/ Shared UI and native tabs
   db/         SQLite setup and repository functions
   domain/     Canonical timetable types and attendance logic
-  importer/   Excel/CSV import engine (PDF planned)
+  importer/   Excel/CSV + text-PDF import engine
   store/      Zustand stores
   theme/      Theme tokens and useTheme hook
   utils/      Date/time helpers
@@ -126,7 +137,7 @@ src/
 
 1. ~~Excel/CSV timetable import with format detection~~ ✅
 2. ~~Import preview, correction, and confirmation~~ ✅ (for Excel/CSV)
-3. Text-based PDF timetable import
+3. ~~Text-based PDF timetable import~~ ✅ (scanned-PDF OCR later)
 4. ~~Manual timetable builder~~ ✅
 5. ~~Calendar holidays, exams, and no-class blocks~~ ✅
 6. ~~What-if bunk simulator~~ ✅
@@ -137,4 +148,4 @@ src/
 
 ## Privacy
 
-Timetable and attendance data are stored locally in SQLite on the device. MarkMe does not ask for a university-portal password and does not upload attendance data to a server.
+Timetable and attendance data are stored locally in SQLite on the device. MarkMe does not ask for a university-portal password and does not upload attendance data to a server. Imported Excel/CSV/PDF files are read on the device only; the staged PDF copy used during extraction is deleted from cache afterwards, and the original file is never uploaded anywhere.

@@ -6,6 +6,11 @@ import * as XLSX from 'xlsx';
 import { parseGrid } from '../src/importer/adapters.ts';
 import { parseTimeRange } from '../src/importer/normalize.ts';
 import { parseSpreadsheetBase64 } from '../src/importer/spreadsheet.ts';
+import {
+  pdfItemsToGrid,
+  pdfItemsToPendingImport,
+  type PdfTextItem,
+} from '../src/importer/pdf-grid.ts';
 
 test('time shorthand normalization', () => {
   assert.deepEqual(parseTimeRange('9-10'), {
@@ -138,4 +143,88 @@ test('unknown format yields no slots and a warning', () => {
   assert.equal(result.detection.adapterId, 'unknown');
   assert.equal(result.timetable.slots.length, 0);
   assert.ok(result.timetable.warnings.length > 0);
+});
+
+test('pdf text items cluster into a grid and parse into lectures', () => {
+  // Synthetic positioned text like pdf.js getTextContent() output:
+  // columns at x=40 (day), 140, 260, 380 (periods); rows descend in y.
+  const item = (text: string, x: number, y: number, page = 1): PdfTextItem => ({
+    text,
+    x,
+    y,
+    page,
+  });
+  const items: PdfTextItem[] = [
+    item('Day', 40, 700),
+    item('09:00-10:00', 140, 702),
+    item('10:00-11:00', 260, 699),
+    item('11:00-12:00', 380, 700),
+    item('Monday', 40, 660),
+    item('DSA', 140, 661),
+    item('/ AB1-101', 162, 659),
+    item('DBMS / AB1-204', 260, 660),
+    item('AI Lab / Lab 3', 380, 660),
+    item('Tuesday', 40, 620),
+    item('DBMS / AB1-204', 140, 620),
+    item('DSA / AB1-101', 260, 621),
+    item('Maths', 380, 619),
+    item('Wednesday', 40, 580),
+    item('OS / AB1-305', 140, 580),
+    item('DBMS / AB1-204', 260, 580),
+    item('DSA / AB1-101', 380, 582),
+  ];
+
+  const grid = pdfItemsToGrid(items);
+  assert.equal(grid.length, 4);
+  assert.deepEqual(grid[0], ['Day', '09:00-10:00', '10:00-11:00', '11:00-12:00']);
+  // Two fragments in one cell are joined in x order.
+  assert.equal(grid[1][1], 'DSA / AB1-101');
+
+  const pending = pdfItemsToPendingImport(items, 'timetable.pdf', {
+    pageCount: 1,
+    processedPages: 1,
+    truncatedPages: false,
+    truncatedItems: false,
+  });
+  assert.equal(pending.meta.adapter, 'grid');
+  assert.equal(pending.meta.sheetName, null);
+  assert.equal(pending.timetable.slots.length, 9);
+  const mondayFirst = pending.timetable.slots.find(
+    (slot) => slot.day === 1 && slot.startMinute === 540,
+  );
+  assert.equal(mondayFirst?.room, 'AB1-101');
+});
+
+test('pdf items append across pages and surface truncation warnings', () => {
+  const item = (text: string, x: number, y: number, page: number): PdfTextItem => ({
+    text,
+    x,
+    y,
+    page,
+  });
+  const page = (pageNumber: number, day: string): PdfTextItem[] => [
+    item('Day', 40, 700, pageNumber),
+    item('09:00-10:00', 140, 700, pageNumber),
+    item('10:00-11:00', 260, 700, pageNumber),
+    item(day, 40, 660, pageNumber),
+    item('DSA / AB1-101', 140, 660, pageNumber),
+    item('DBMS / AB1-204', 260, 660, pageNumber),
+  ];
+  // A grid needs 3+ day labels, so use three single-day pages.
+  const items = [...page(1, 'Monday'), ...page(2, 'Tuesday'), ...page(3, 'Wednesday')];
+
+  const pending = pdfItemsToPendingImport(items, 'big-timetable.pdf', {
+    pageCount: 25,
+    processedPages: 20,
+    truncatedPages: true,
+    truncatedItems: true,
+  });
+  assert.equal(pending.timetable.slots.length, 6);
+  assert.ok(
+    pending.timetable.warnings.some((warning) => warning.includes('only the first 20 pages')),
+  );
+  assert.ok(
+    pending.timetable.warnings.some((warning) => warning.includes('extraction was capped')),
+  );
+  assert.ok(pending.meta.signals.some((signal) => signal.includes('20 PDF pages')));
 });
