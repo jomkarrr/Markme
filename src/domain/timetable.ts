@@ -47,3 +47,13 @@ export interface AttendanceRecord {
   status: AttendanceStatus;
   updatedAt: string;
 }
+export type CalendarEventType = 'holiday' | 'exam' | 'study-leave' | 'custom';
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD, inclusive
+  type: CalendarEventType;
+  note: string;
+}

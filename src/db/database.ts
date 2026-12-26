@@ -54,6 +54,7 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
       start_date TEXT NOT NULL,
       end_date TEXT NOT NULL,
       type TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -71,7 +72,20 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
 
     CREATE INDEX IF NOT EXISTS idx_attendance_subject
       ON attendance_records(subject_id, date);
+
+    CREATE INDEX IF NOT EXISTS idx_calendar_events_dates
+      ON calendar_events(start_date, end_date);
   `);
+
+  // Migration for databases created before calendar event notes existed.
+  const calendarColumns = await db.getAllAsync<{ name: string }>(
+    'PRAGMA table_info(calendar_events)',
+  );
+  if (!calendarColumns.some((column) => column.name === 'note')) {
+    await db.execAsync(
+      "ALTER TABLE calendar_events ADD COLUMN note TEXT NOT NULL DEFAULT ''",
+    );
+  }
 }
 
 export function getDatabase(): Promise<SQLite.SQLiteDatabase> {

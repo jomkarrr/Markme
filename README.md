@@ -20,6 +20,18 @@ MarkMe is under active development. The current build includes:
   subject name/code plus lecture day, time, and room before confirming;
   nothing is saved until confirmation, and replacing an existing timetable
   warns that attendance history will be deleted
+- Manual timetable builder: add/edit/remove subjects (name, optional/generated
+  code, theory/lab/project/other, target %) and weekly lectures (day, time,
+  room), with validation, duplicate merging, overlap warnings, preview
+  summary, optional start-from-current-timetable, and replace warning before
+  saving
+- Calendar month view with holidays, exams, study leave, and custom events
+  (add/edit/delete, date ranges, notes), selected-date lecture list, and
+  upcoming events; holiday/study-leave dates are shown as no-class days in
+  Attendance and excluded from percentages without deleting old records
+- What-if simulator for overall or subject-wise attendance: choose how many
+  lectures to bunk and/or attend and see projected percentage, zone, and
+  recovery decision without saving anything
 - Demo timetable that can be loaded into the local database
 - Weekly timetable view grouped by day
 - Date-wise attendance marking: Present, Absent, No class, and Pending
@@ -32,7 +44,7 @@ MarkMe is under active development. The current build includes:
 - Graphite, Indigo, Ocean, and Violet colour palettes
 - Local delete control for timetable and attendance data
 
-Text-PDF import, manual timetable building, calendar events, reminders, backup/export, and the what-if simulator are planned next. They are not complete in the current build yet. The Excel/CSV parser is currently validated on synthetic fixtures; real university timetable samples still need testing.
+Text-PDF import, reminders, and backup/export are planned next. They are not complete in the current build yet. The Excel/CSV parser is currently validated on synthetic fixtures; real university timetable samples still need testing.
 
 ## Attendance logic
 
@@ -115,9 +127,9 @@ src/
 1. ~~Excel/CSV timetable import with format detection~~ ✅
 2. ~~Import preview, correction, and confirmation~~ ✅ (for Excel/CSV)
 3. Text-based PDF timetable import
-4. Manual timetable builder
-5. Calendar holidays, exams, and no-class blocks
-6. What-if bunk simulator
+4. ~~Manual timetable builder~~ ✅
+5. ~~Calendar holidays, exams, and no-class blocks~~ ✅
+6. ~~What-if bunk simulator~~ ✅
 7. Local reminders and weekly summary
 8. Backup export/import
 9. Real timetable sample testing and parser accuracy improvements

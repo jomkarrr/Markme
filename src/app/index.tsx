@@ -195,6 +195,10 @@ export default function HomeScreen() {
       importSpreadsheet();
       return;
     }
+    if (id === 'manual') {
+      router.push('/manual-builder');
+      return;
+    }
     if (id !== 'demo') {
       Alert.alert(title, 'Ye flow agle steps me connect karenge.');
       return;
@@ -366,6 +370,7 @@ export default function HomeScreen() {
             <View style={styles.quickActions}>
               {[
                 { label: 'Mark attendance', route: '/attendance' as const },
+                { label: 'What-if simulator', route: '/what-if' as const },
                 { label: 'Timetable', route: '/timetable' as const },
                 { label: 'Settings', route: '/settings' as const },
               ].map((action) => (

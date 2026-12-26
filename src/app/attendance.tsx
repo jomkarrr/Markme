@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   getAttendanceForDate,
+  getCalendarEventsForDate,
   getSubjectAttendanceCounts,
   getTimetable,
   saveAttendance,
@@ -25,6 +26,7 @@ import {
 } from '@/domain/attendance';
 import type {
   AttendanceStatus,
+  CalendarEvent,
   CanonicalTimetable,
   TimetableSlot,
 } from '@/domain/timetable';
@@ -61,21 +63,24 @@ function decisionText(summary: AttendanceSummary): string {
 }
 
 export default function AttendanceScreen() {
+  const router = useRouter();
   const { colors } = useTheme();
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [timetable, setTimetable] = useState<CanonicalTimetable | null>(null);
   const [statusBySlot, setStatusBySlot] = useState<Record<string, AttendanceStatus>>({});
   const [counts, setCounts] = useState<SubjectAttendanceCounts[]>([]);
+  const [dateEvents, setDateEvents] = useState<CalendarEvent[]>([]);
   const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
 
   const dateKey = toDateKey(selectedDate);
   const day = canonicalDay(selectedDate);
 
   const loadData = useCallback(async () => {
-    const [loadedTimetable, records, loadedCounts] = await Promise.all([
+    const [loadedTimetable, records, loadedCounts, loadedEvents] = await Promise.all([
       getTimetable(),
       getAttendanceForDate(dateKey),
       getSubjectAttendanceCounts(),
+      getCalendarEventsForDate(dateKey),
     ]);
 
     setTimetable(loadedTimetable);
@@ -83,6 +88,7 @@ export default function AttendanceScreen() {
       Object.fromEntries(records.map((record) => [record.slotId, record.status])),
     );
     setCounts(loadedCounts);
+    setDateEvents(loadedEvents);
   }, [dateKey]);
 
   const refreshCounts = useCallback(async () => {
@@ -94,6 +100,7 @@ export default function AttendanceScreen() {
       loadData().catch(() => {
         setTimetable({ version: 1, subjects: [], slots: [], warnings: [] });
         setCounts([]);
+        setDateEvents([]);
       });
     }, [loadData]),
   );
@@ -228,6 +235,58 @@ export default function AttendanceScreen() {
             {decisionText(overallSummary)}
           </Text>
         </View>
+
+        <Pressable
+          onPress={() => router.push('/what-if')}
+          style={[styles.whatIfButton, { backgroundColor: colors.accentSubtle }]}>
+          <Text style={{ color: colors.onAccentSubtle, fontWeight: '800' }}>
+            What-if simulator: bunk / attend karke dekho
+          </Text>
+        </Pressable>
+
+        {dateEvents.length > 0 ? (
+          <View
+            style={[
+              styles.eventBanner,
+              {
+                backgroundColor: dateEvents.some(
+                  (event) => event.type === 'holiday' || event.type === 'study-leave',
+                )
+                  ? colors.warningSubtle
+                  : colors.accentSubtle,
+                borderColor: colors.border,
+              },
+            ]}>
+            {dateEvents.map((event) => (
+              <Text
+                key={event.id}
+                style={{
+                  color:
+                    event.type === 'holiday' || event.type === 'study-leave'
+                      ? colors.onWarningSubtle
+                      : colors.onAccentSubtle,
+                  fontWeight: '800',
+                }}>
+                {event.type === 'holiday'
+                  ? 'Holiday'
+                  : event.type === 'study-leave'
+                    ? 'Study leave'
+                    : event.type === 'exam'
+                      ? 'Exam'
+                      : 'Event'}
+                : {event.title}
+              </Text>
+            ))}
+            {dateEvents.some(
+              (event) => event.type === 'holiday' || event.type === 'study-leave',
+            ) ? (
+              <Text style={{ color: colors.onWarningSubtle }}>
+                Ye no-class day hai. Is din ke purane records delete nahi hue hain, lekin
+                jab tak ye calendar block hai, percentage me count nahi honge.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={styles.dateRow}>
           <Pressable
@@ -391,6 +450,13 @@ const styles = StyleSheet.create({
   subjectHeaderText: { flex: 1, gap: 3 },
   zoneBadge: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
   decision: { fontWeight: '700', lineHeight: 21 },
+  whatIfButton: {
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  eventBanner: { padding: 16, borderWidth: 1, borderRadius: 20, gap: 6 },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',

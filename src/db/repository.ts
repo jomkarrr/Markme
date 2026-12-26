@@ -1,6 +1,8 @@
 import type {
   AttendanceRecord,
   AttendanceStatus,
+  CalendarEvent,
+  CalendarEventType,
   CanonicalTimetable,
   Subject,
   SubjectKind,
@@ -32,6 +34,15 @@ interface SlotRow {
   week_pattern: WeekPattern;
   confidence: number;
   warnings: string;
+}
+
+interface CalendarEventRow {
+  id: string;
+  title: string;
+  start_date: string;
+  end_date: string;
+  type: CalendarEventType;
+  note: string;
 }
 
 interface AttendanceRow {
@@ -210,6 +221,12 @@ export async function getSubjectAttendanceCounts(): Promise<
       SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) AS present,
       SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) AS absent
     FROM attendance_records
+    WHERE NOT EXISTS (
+      SELECT 1 FROM calendar_events
+      WHERE calendar_events.type IN ('holiday', 'study-leave')
+        AND attendance_records.date BETWEEN calendar_events.start_date
+          AND calendar_events.end_date
+    )
     GROUP BY subject_id
   `);
 }
@@ -226,4 +243,66 @@ export async function clearTimetableData(): Promise<void> {
     await db.runAsync('DELETE FROM timetable_slots');
     await db.runAsync('DELETE FROM subjects');
   });
+}
+
+function mapCalendarEvent(row: CalendarEventRow): CalendarEvent {
+  return {
+    id: row.id,
+    title: row.title,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    type: row.type,
+    note: row.note ?? '',
+  };
+}
+
+export async function getCalendarEvents(): Promise<CalendarEvent[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<CalendarEventRow>(
+    'SELECT * FROM calendar_events ORDER BY start_date, end_date, title',
+  );
+  return rows.map(mapCalendarEvent);
+}
+
+export async function getCalendarEventsForDate(
+  date: string,
+): Promise<CalendarEvent[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<CalendarEventRow>(
+    `SELECT * FROM calendar_events
+     WHERE ? BETWEEN start_date AND end_date
+     ORDER BY start_date, title`,
+    date,
+  );
+  return rows.map(mapCalendarEvent);
+}
+
+export async function saveCalendarEvent(event: CalendarEvent): Promise<void> {
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `INSERT INTO calendar_events
+      (id, title, start_date, end_date, type, note, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       title = excluded.title,
+       start_date = excluded.start_date,
+       end_date = excluded.end_date,
+       type = excluded.type,
+       note = excluded.note,
+       updated_at = excluded.updated_at`,
+    event.id,
+    event.title,
+    event.startDate,
+    event.endDate,
+    event.type,
+    event.note,
+    now,
+    now,
+  );
+}
+
+export async function deleteCalendarEvent(id: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync('DELETE FROM calendar_events WHERE id = ?', id);
 }
