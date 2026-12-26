@@ -11,8 +11,11 @@ export interface ThemeColors {
   textPrimary: string;
   textSecondary: string;
   border: string;
+  outline: string;
   primary: string;
   onPrimary: string;
+  primaryContainer: string;
+  onPrimaryContainer: string;
   accent: string;
   accentSubtle: string;
   onAccentSubtle: string;
@@ -39,9 +42,12 @@ const lightBase: ThemeColors = {
   textPrimary: '#1B1C1C',
   textSecondary: '#464747',
   border: '#C7C6C6',
+  outline: '#777777',
   primary: '#3F3F46',
   onPrimary: '#FFFFFF',
-  accent: '#4D44E3',
+  primaryContainer: '#3B3B42',
+  onPrimaryContainer: '#FFFFFF',
+  accent: '#4F46E5',
   accentSubtle: '#F2EFFF',
   onAccentSubtle: '#1D00A5',
   success: '#006C4B',
@@ -67,8 +73,11 @@ const darkBase: ThemeColors = {
   textPrimary: '#E3E2E2',
   textSecondary: '#C7C6C6',
   border: '#464747',
+  outline: '#8E918F',
   primary: '#E3E2E2',
   onPrimary: '#1B1C1C',
+  primaryContainer: '#2B2C30',
+  onPrimaryContainer: '#F4F4F5',
   accent: '#C3C0FF',
   accentSubtle: '#3A394D',
   onAccentSubtle: '#E2DFFF',
@@ -91,7 +100,7 @@ const paletteAccents: Record<
   Record<ResolvedTheme, Pick<ThemeColors, 'accent' | 'accentSubtle' | 'onAccentSubtle'>>
 > = {
   graphite: {
-    light: { accent: '#4D44E3', accentSubtle: '#F2EFFF', onAccentSubtle: '#1D00A5' },
+    light: { accent: '#4F46E5', accentSubtle: '#F2EFFF', onAccentSubtle: '#1D00A5' },
     dark: { accent: '#C3C0FF', accentSubtle: '#3A394D', onAccentSubtle: '#E2DFFF' },
   },
   indigo: {

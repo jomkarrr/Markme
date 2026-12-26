@@ -1,17 +1,23 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import {
+  AppIcon,
+  Callout,
+  Card,
+  Chip,
+  EmptyState,
+  IconBadge,
+  InputField,
+  PillButton,
+  ProgressBar,
+  Screen,
+  ScreenHeader,
+  SectionTitle,
+  spacing,
+  type Tone,
+} from '@/components/ui';
 import { getTimetable, replaceTimetable } from '@/db/repository';
 import {
   distinctGroups,
@@ -125,21 +131,20 @@ export default function ImportPreviewScreen() {
 
   if (!pending) {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>
-            No import waiting
-          </Text>
-          <Text style={{ color: colors.textSecondary }}>
-            Home se Excel / CSV timetable upload karo, phir preview yahan dikhega.
-          </Text>
-          <Pressable
-            onPress={() => router.replace('/')}
-            style={[styles.primaryButton, { backgroundColor: colors.primary }]}>
-            <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Go to Home</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
+      <Screen keyboard>
+        <ScreenHeader
+          eyebrow="Timetable import"
+          title="Import preview"
+          onBack={() => router.replace('/')}
+        />
+        <EmptyState
+          icon="spreadsheet"
+          title="No import waiting"
+          message="Home se Excel / CSV timetable upload karo, phir preview yahan dikhega."
+          actionLabel="Go to Home"
+          onAction={() => router.replace('/')}
+        />
+      </Screen>
     );
   }
 
@@ -151,6 +156,10 @@ export default function ImportPreviewScreen() {
       : meta.adapter === 'list'
         ? 'Subject list'
         : 'Unknown format';
+  const confidencePercent = Math.round(meta.confidence * 100);
+  const confidenceTone: Tone =
+    meta.confidence >= 0.8 ? 'success' : meta.confidence >= 0.5 ? 'warning' : 'danger';
+  const activeDays = new Set(visibleSlots.map((slot) => slot.day)).size;
 
   function updateSubject(id: string, patch: Partial<Subject>) {
     setSubjects((current) =>
@@ -256,312 +265,353 @@ export default function ImportPreviewScreen() {
     else router.replace('/');
   }
 
-  const inputStyle = [
-    styles.input,
-    {
-      backgroundColor: colors.surfaceLow,
-      borderColor: colors.border,
-      color: colors.textPrimary,
-    },
-  ];
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Import preview</Text>
-        <Text style={{ color: colors.textSecondary }}>
-          Kuch galat dikhe to yahin fix kar lo. Confirm karne se pehle kuch save nahi hoga.
-        </Text>
+    <Screen keyboard>
+      <ScreenHeader
+        eyebrow="Timetable import"
+        title="Import preview"
+        subtitle="Kuch galat dikhe to yahin fix kar lo. Confirm karne se pehle kuch save nahi hoga."
+        onBack={goBack}
+      />
 
-        <View
-          style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{meta.fileName}</Text>
-          <Text style={{ color: colors.textSecondary }}>
-            {adapterLabel} • {Math.round(meta.confidence * 100)}% match
-            {meta.sheetName ? ` • Sheet: ${meta.sheetName}` : ''}
-          </Text>
-          <Text style={{ color: colors.textSecondary }}>
-            {visibleSubjects.length} subjects • {visibleSlots.length} lectures/week
-            {effectiveGroup ? ` • Group ${effectiveGroup} + common lectures` : ''}
-          </Text>
-          {meta.signals.length ? (
-            <Text style={{ color: colors.textSecondary }}>
-              Detected: {meta.signals.join(', ')}
+      <Card style={{ backgroundColor: colors.primaryContainer, borderColor: 'transparent' }}>
+        <View style={styles.summaryHeader}>
+          <IconBadge icon="spreadsheet" tone="accent" size={50} />
+          <View style={styles.flexText}>
+            <Text
+              numberOfLines={2}
+              style={[styles.summaryTitle, { color: colors.onPrimaryContainer }]}>
+              {meta.fileName}
             </Text>
-          ) : null}
+            <Text style={[styles.summaryMeta, { color: colors.onPrimaryContainer }]}>
+              {adapterLabel}
+              {meta.sheetName ? ` • Sheet: ${meta.sheetName}` : ''}
+              {effectiveGroup ? ` • Group ${effectiveGroup} + common lectures` : ''}
+            </Text>
+          </View>
+          <Chip
+            label={`${confidencePercent}% match`}
+            icon="verified"
+            tone={confidenceTone}
+            selected
+          />
         </View>
 
-        {groups.length > 1 ? (
-          <View
-            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-              Apni division / group choose karo
-            </Text>
-            <Text style={{ color: colors.textSecondary }}>
-              File me {groups.length} groups mile. Ek group choose karne par sirf usi
-              group ke lectures save honge; All/common lectures har group ke saath
-              rahenge.
-            </Text>
-            <View style={styles.dayChips}>
-              {[null, ...groups].map((group) => {
-                const selected = effectiveGroup === group;
-                const count = filterSlotsByGroup(slots, group).length;
-                return (
-                  <Pressable
-                    key={group ?? 'all-groups'}
-                    onPress={() => setSelectedGroup(group)}
-                    style={[
-                      styles.groupChip,
-                      {
-                        backgroundColor: selected
-                          ? colors.accentSubtle
-                          : colors.surfaceContainer,
-                        borderColor: selected ? colors.accent : colors.border,
-                      },
-                    ]}>
-                    <Text
-                      style={{
-                        color: selected ? colors.onAccentSubtle : colors.textPrimary,
-                        fontWeight: '800',
-                      }}>
-                      {group ?? 'All groups'} ({count})
-                    </Text>
-                  </Pressable>
-                );
-              })}
+        <ProgressBar value={confidencePercent} tone={confidenceTone} height={9} />
+
+        <View style={styles.statRow}>
+          {[
+            { value: visibleSlots.length, label: 'Lectures / week' },
+            { value: visibleSubjects.length, label: 'Subjects' },
+            { value: activeDays, label: activeDays === 1 ? 'Day' : 'Days' },
+          ].map((stat) => (
+            <View
+              key={stat.label}
+              style={[styles.statTile, { backgroundColor: colors.surfaceContainer }]}>
+              <Text style={[styles.statValue, { color: colors.textPrimary }]}>{stat.value}</Text>
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>{stat.label}</Text>
+            </View>
+          ))}
+        </View>
+
+        {meta.signals.length ? (
+          <Text style={[styles.summaryMeta, { color: colors.onPrimaryContainer }]}>
+            Detected: {meta.signals.join(', ')}
+          </Text>
+        ) : null}
+      </Card>
+
+      {groups.length > 1 ? (
+        <Card>
+          <View style={styles.cardHeader}>
+            <IconBadge icon="group" tone="accent" />
+            <View style={styles.flexText}>
+              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                Apni division / group choose karo
+              </Text>
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                File me {groups.length} groups mile. Ek group choose karne par sirf usi
+                group ke lectures save honge; All/common lectures har group ke saath
+                rahenge.
+              </Text>
             </View>
           </View>
-        ) : null}
-
-        {hasExisting ? (
-          <View
-            style={[
-              styles.warningCard,
-              { backgroundColor: colors.warningSubtle, borderColor: colors.warning },
-            ]}>
-            <Text style={[styles.warningTitle, { color: colors.onWarningSubtle }]}>
-              Current timetable replace hoga
-            </Text>
-            <Text style={{ color: colors.onWarningSubtle }}>
-              Confirm karne par purana timetable aur uski attendance history delete ho
-              jayegi.
-            </Text>
+          <View style={styles.chipRow}>
+            {[null, ...groups].map((group) => {
+              const selected = effectiveGroup === group;
+              const count = filterSlotsByGroup(slots, group).length;
+              return (
+                <Chip
+                  key={group ?? 'all-groups'}
+                  label={`${group ?? 'All groups'} (${count})`}
+                  icon={group ? 'group' : 'timetable'}
+                  selected={selected}
+                  onPress={() => setSelectedGroup(group)}
+                />
+              );
+            })}
           </View>
-        ) : null}
+        </Card>
+      ) : null}
 
-        {pendingWarnings.length || slotWarnings.length ? (
-          <View
-            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-              Check kar lo
-            </Text>
-            {[...pendingWarnings, ...slotWarnings].map((warning) => (
-              <Text key={warning} style={{ color: colors.textSecondary }}>
-                • {warning}
-              </Text>
-            ))}
-          </View>
-        ) : null}
+      {hasExisting ? (
+        <Callout
+          icon="warning"
+          tone="warning"
+          title="Current timetable replace hoga"
+          message="Confirm karne par purana timetable aur uski attendance history delete ho jayegi."
+        />
+      ) : null}
 
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Subjects</Text>
-        {visibleSubjects.map((subject) => (
-          <View
-            key={subject.id}
-            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <TextInput
+      {pendingWarnings.length || slotWarnings.length ? (
+        <Callout
+          icon="warning"
+          tone="warning"
+          title="Check kar lo"
+          message={[...pendingWarnings, ...slotWarnings]
+            .map((warning) => `• ${warning}`)
+            .join('\n')}
+        />
+      ) : null}
+
+      <SectionTitle
+        title="Subjects"
+        subtitle={`${visibleSubjects.length} subject${visibleSubjects.length === 1 ? '' : 's'} save honge`}
+      />
+      {visibleSubjects.map((subject) => {
+        const isLab = subject.kind === 'lab';
+        return (
+          <Card key={subject.id}>
+            <View style={styles.cardHeader}>
+              <IconBadge icon={isLab ? 'lab' : 'book'} tone={isLab ? 'lab' : 'accent'} />
+              <View style={styles.flexText}>
+                <Text numberOfLines={1} style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  {subject.name || subject.code || 'Subject'}
+                </Text>
+                <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                  {subject.code || 'Code add karo'}
+                </Text>
+              </View>
+              <Chip
+                label={isLab ? 'Lab' : subject.kind}
+                icon={isLab ? 'lab' : 'book'}
+                tone={isLab ? 'lab' : 'accent'}
+                selected
+              />
+            </View>
+            <InputField
+              label="Subject name"
               value={subject.name}
               onChangeText={(name) => updateSubject(subject.id, { name })}
               placeholder="Subject name"
-              placeholderTextColor={colors.textSecondary}
-              style={inputStyle}
             />
-            <View style={styles.row}>
-              <TextInput
-                value={subject.code}
-                onChangeText={(code) => updateSubject(subject.id, { code })}
-                placeholder="Code"
-                placeholderTextColor={colors.textSecondary}
-                autoCapitalize="characters"
-                style={[inputStyle, styles.flexInput]}
-              />
-              <Text style={{ color: colors.textSecondary }}>
-                {subject.kind === 'lab' ? 'Lab' : subject.kind}
-              </Text>
-            </View>
-          </View>
-        ))}
+            <InputField
+              label="Code"
+              value={subject.code}
+              onChangeText={(code) => updateSubject(subject.id, { code })}
+              placeholder="Code"
+              autoCapitalize="characters"
+            />
+          </Card>
+        );
+      })}
 
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Lectures</Text>
-        {DAY_NAMES.map((dayName, index) => {
-          const day = index + 1;
-          const daySlots = visibleSlots
-            .filter((slot) => slot.day === day)
-            .sort((a, b) => a.startMinute - b.startMinute);
-          if (!daySlots.length) return null;
+      <SectionTitle
+        title="Lectures"
+        subtitle={`${visibleSlots.length} lecture${visibleSlots.length === 1 ? '' : 's'} har week`}
+      />
+      {DAY_NAMES.map((dayName, index) => {
+        const day = index + 1;
+        const daySlots = visibleSlots
+          .filter((slot) => slot.day === day)
+          .sort((a, b) => a.startMinute - b.startMinute);
+        if (!daySlots.length) return null;
 
-          return (
-            <View key={dayName} style={styles.daySection}>
+        return (
+          <View key={dayName} style={styles.daySection}>
+            <View style={styles.dayHeader}>
               <Text style={[styles.dayTitle, { color: colors.textPrimary }]}>{dayName}</Text>
-              {daySlots.map((slot) => {
-                const subject = subjectById.get(slot.subjectId);
-                return (
-                  <View
-                    key={slot.id}
-                    style={[
-                      styles.card,
-                      { backgroundColor: colors.card, borderColor: colors.border },
-                    ]}>
-                    <View style={styles.row}>
-                      <Text
-                        style={[styles.cardTitle, styles.flexInput, { color: colors.textPrimary }]}>
-                        {subject?.name ?? 'Unknown subject'}
+              <Chip
+                label={`${daySlots.length} lecture${daySlots.length === 1 ? '' : 's'}`}
+                icon="clock"
+                tone="neutral"
+              />
+            </View>
+            {daySlots.map((slot) => {
+              const subject = subjectById.get(slot.subjectId);
+              const hasWarnings = slot.warnings.length > 0;
+              return (
+                <Card key={slot.id} tone={hasWarnings ? 'warning' : undefined}>
+                  <View style={styles.timelineRow}>
+                    <View style={styles.timeRail}>
+                      <Text style={[styles.railTime, { color: colors.textPrimary }]}>
+                        {formatTime(slot.startMinute)}
                       </Text>
-                      <Pressable onPress={() => removeSlot(slot.id)}>
-                        <Text style={{ color: colors.danger, fontWeight: '800' }}>Remove</Text>
-                      </Pressable>
+                      <View
+                        style={[
+                          styles.railDot,
+                          {
+                            backgroundColor: hasWarnings ? colors.warning : colors.accent,
+                          },
+                        ]}
+                      />
+                      <View style={[styles.railLine, { backgroundColor: colors.outline }]} />
+                      <Text style={[styles.railTime, { color: colors.textSecondary }]}>
+                        {formatTime(slot.endMinute)}
+                      </Text>
                     </View>
-                    <Text style={{ color: colors.textSecondary }}>
-                      {formatTime(slot.startMinute)} – {formatTime(slot.endMinute)} •{' '}
-                      {slot.group}
-                      {slot.warnings.length ? ` • ${slot.warnings.join(', ')}` : ''}
-                    </Text>
 
-                    <View style={styles.dayChips}>
-                      {DAY_SHORT.map((label, dayIndex) => {
-                        const selected = slot.day === dayIndex + 1;
-                        return (
-                          <Pressable
+                    <View style={styles.lectureBody}>
+                      <View style={styles.cardHeader}>
+                        <View style={styles.flexText}>
+                          <Text
+                            numberOfLines={2}
+                            style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                            {subject?.name ?? 'Unknown subject'}
+                          </Text>
+                          <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                            {formatTime(slot.startMinute)} – {formatTime(slot.endMinute)} •{' '}
+                            {slot.group}
+                            {slot.warnings.length ? ` • ${slot.warnings.join(', ')}` : ''}
+                          </Text>
+                        </View>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${subject?.name ?? 'lecture'}`}
+                          onPress={() => removeSlot(slot.id)}
+                          style={({ pressed }) => [
+                            styles.removePill,
+                            {
+                              backgroundColor: colors.dangerSubtle,
+                              opacity: pressed ? 0.75 : 1,
+                            },
+                          ]}>
+                          <AppIcon name="trash" size={15} color={colors.onDangerSubtle} />
+                          <Text style={[styles.removeLabel, { color: colors.onDangerSubtle }]}>
+                            Remove
+                          </Text>
+                        </Pressable>
+                      </View>
+
+                      <View style={styles.chipRow}>
+                        {DAY_SHORT.map((label, dayIndex) => (
+                          <Chip
                             key={label}
+                            label={label}
+                            selected={slot.day === dayIndex + 1}
                             onPress={() => updateSlot(slot.id, { day: dayIndex + 1 })}
-                            style={[
-                              styles.dayChip,
-                              {
-                                backgroundColor: selected
-                                  ? colors.accentSubtle
-                                  : colors.surfaceContainer,
-                              },
-                            ]}>
-                            <Text
-                              style={{
-                                color: selected
-                                  ? colors.onAccentSubtle
-                                  : colors.textSecondary,
-                                fontWeight: '700',
-                                fontSize: 12,
-                              }}>
-                              {label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
+                          />
+                        ))}
+                      </View>
 
-                    <View style={styles.row}>
-                      <TextInput
-                        value={slot.startText}
-                        onChangeText={(startText) => updateSlot(slot.id, { startText })}
-                        placeholder="09:00"
-                        placeholderTextColor={colors.textSecondary}
-                        keyboardType="numbers-and-punctuation"
-                        style={[inputStyle, styles.flexInput]}
-                      />
-                      <Text style={{ color: colors.textSecondary }}>–</Text>
-                      <TextInput
-                        value={slot.endText}
-                        onChangeText={(endText) => updateSlot(slot.id, { endText })}
-                        placeholder="10:00"
-                        placeholderTextColor={colors.textSecondary}
-                        keyboardType="numbers-and-punctuation"
-                        style={[inputStyle, styles.flexInput]}
-                      />
-                      <TextInput
-                        value={slot.room}
-                        onChangeText={(room) => updateSlot(slot.id, { room })}
-                        placeholder="Room"
-                        placeholderTextColor={colors.textSecondary}
-                        style={[inputStyle, styles.flexInput]}
-                      />
-                    </View>
-                    <View style={styles.row}>
-                      <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>
-                        Group
-                      </Text>
-                      <TextInput
+                      <View style={styles.fieldRow}>
+                        <InputField
+                          label="Start"
+                          value={slot.startText}
+                          onChangeText={(startText) => updateSlot(slot.id, { startText })}
+                          placeholder="09:00"
+                          keyboardType="numbers-and-punctuation"
+                        />
+                        <InputField
+                          label="End"
+                          value={slot.endText}
+                          onChangeText={(endText) => updateSlot(slot.id, { endText })}
+                          placeholder="10:00"
+                          keyboardType="numbers-and-punctuation"
+                        />
+                        <InputField
+                          label="Room"
+                          value={slot.room}
+                          onChangeText={(room) => updateSlot(slot.id, { room })}
+                          placeholder="Room"
+                        />
+                      </View>
+                      <InputField
+                        label="Group"
                         value={slot.group}
                         onChangeText={(group) => updateSlot(slot.id, { group })}
                         placeholder="All"
-                        placeholderTextColor={colors.textSecondary}
                         autoCapitalize="characters"
-                        style={[inputStyle, styles.flexInput]}
                       />
                     </View>
                   </View>
-                );
-              })}
-            </View>
-          );
-        })}
+                </Card>
+              );
+            })}
+          </View>
+        );
+      })}
 
-        <Pressable
-          disabled={saving}
-          onPress={confirmImport}
-          style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saving ? 0.7 : 1 }]}>
-          {saving ? (
-            <ActivityIndicator color={colors.onPrimary} />
-          ) : (
-            <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>
-              Confirm import
+      <Card style={styles.actionCard}>
+        <View style={styles.cardHeader}>
+          <IconBadge icon="check" tone="success" />
+          <View style={styles.flexText}>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Sab sahi hai?</Text>
+            <Text style={[styles.caption, { color: colors.textSecondary }]}>
+              {visibleSubjects.length} subjects • {visibleSlots.length} lectures/week
+              {effectiveGroup ? ` • Group ${effectiveGroup} + common lectures` : ''}
             </Text>
-          )}
-        </Pressable>
-        <Pressable
+          </View>
+        </View>
+        <PillButton
+          label="Confirm import"
+          icon="check"
+          disabled={saving}
+          loading={saving}
+          onPress={confirmImport}
+        />
+        <PillButton
+          label="Cancel"
+          icon="close"
+          variant="tonal"
           disabled={saving}
           onPress={cancelImport}
-          style={[styles.cancelButton, { backgroundColor: colors.surfaceContainer }]}>
-          <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>Cancel</Text>
-        </Pressable>
-      </ScrollView>
-    </SafeAreaView>
+        />
+      </Card>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  emptyContainer: { flex: 1, padding: 24, justifyContent: 'center', gap: 14 },
-  container: { padding: 24, paddingBottom: 120, gap: 16 },
-  title: { fontSize: 34, fontWeight: '800' },
-  sectionTitle: { fontSize: 22, fontWeight: '800', marginTop: 8 },
-  daySection: { gap: 10 },
-  dayTitle: { fontSize: 18, fontWeight: '800' },
-  card: { padding: 16, borderWidth: 1, borderRadius: 20, gap: 10 },
-  cardTitle: { fontSize: 17, fontWeight: '700' },
-  warningCard: { padding: 16, borderWidth: 1, borderRadius: 20, gap: 6 },
-  warningTitle: { fontSize: 16, fontWeight: '800' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  flexInput: { flex: 1 },
-  input: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  dayChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  dayChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
-  groupChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  primaryButton: {
-    paddingVertical: 15,
-    borderRadius: 999,
+  flexText: { flex: 1, gap: 3, minWidth: 0 },
+  caption: { fontSize: 12.5, lineHeight: 17 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  cardTitle: { fontSize: 17, lineHeight: 22, fontWeight: '800' },
+  summaryHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  summaryTitle: { fontSize: 19, lineHeight: 24, fontWeight: '800', letterSpacing: -0.3 },
+  summaryMeta: { fontSize: 13, lineHeight: 18, opacity: 0.82 },
+  statRow: { flexDirection: 'row', gap: spacing.sm },
+  statTile: { flex: 1, borderRadius: 18, padding: 12, gap: 2 },
+  statValue: { fontSize: 26, lineHeight: 30, fontWeight: '800', letterSpacing: -0.5 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  daySection: { gap: spacing.md },
+  dayHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
   },
-  cancelButton: {
-    paddingVertical: 15,
+  dayTitle: { fontSize: 19, lineHeight: 24, fontWeight: '800', letterSpacing: -0.3 },
+  timelineRow: { flexDirection: 'row', gap: spacing.md },
+  timeRail: { width: 64, alignItems: 'center', gap: 5, paddingTop: 2 },
+  railTime: { fontSize: 11.5, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
+  railDot: { width: 11, height: 11, borderRadius: 999 },
+  railLine: { width: 2, flex: 1, minHeight: 42, borderRadius: 999, opacity: 0.45 },
+  lectureBody: { flex: 1, gap: spacing.md, minWidth: 0 },
+  removePill: {
+    minHeight: 36,
     borderRadius: 999,
+    paddingHorizontal: 11,
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
   },
+  removeLabel: { fontSize: 12.5, fontWeight: '800' },
+  fieldRow: { flexDirection: 'row', gap: spacing.sm },
+  actionCard: { marginTop: spacing.sm },
 });

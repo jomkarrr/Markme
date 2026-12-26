@@ -4,13 +4,30 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  AppIcon,
+  Callout,
+  Card,
+  Chip,
+  EmptyState,
+  IconBadge,
+  ListRow,
+  PillButton,
+  ProgressRing,
+  Screen,
+  SectionTitle,
+  StatCard,
+  radii,
+  spacing,
+  toneColors,
+  type IconName,
+  type Tone,
+} from '@/components/ui';
 import {
   getAttendanceForDate,
   getSubjectAttendanceCounts,
@@ -18,12 +35,14 @@ import {
   replaceTimetable,
   type SubjectAttendanceCounts,
 } from '@/db/repository';
-import { calculateAttendance } from '@/domain/attendance';
+import { calculateAttendance, type AttendanceZone } from '@/domain/attendance';
 import { demoTimetable } from '@/domain/demo-timetable';
 import { refreshReminders } from '@/reminders/scheduler';
 import type {
   AttendanceRecord,
+  AttendanceStatus,
   CanonicalTimetable,
+  SubjectKind,
   TimetableSlot,
 } from '@/domain/timetable';
 import { pickSpreadsheetTimetable } from '@/importer/pick-spreadsheet';
@@ -49,21 +68,29 @@ const options = [
     id: 'excel',
     title: 'Upload Excel / CSV',
     description: 'University timetable spreadsheet se import karo',
+    icon: 'spreadsheet',
+    tone: 'success',
   },
   {
     id: 'pdf',
     title: 'Upload PDF',
     description: 'Text-based timetable PDF se import karo',
+    icon: 'pdf',
+    tone: 'danger',
   },
   {
     id: 'manual',
     title: 'Build manually',
     description: 'Subjects aur lectures khud add karo',
+    icon: 'manual',
+    tone: 'accent',
   },
   {
     id: 'demo',
     title: 'Try demo timetable',
     description: 'Sample timetable ke saath app explore karo',
+    icon: 'demo',
+    tone: 'warning',
   },
 ] as const;
 
@@ -91,6 +118,47 @@ function findNextLecture(timetable: CanonicalTimetable, now: Date): NextLecture 
   }
 
   return null;
+}
+
+function zoneTone(zone: AttendanceZone): Tone {
+  if (zone === 'safe') return 'success';
+  if (zone === 'danger') return 'danger';
+  if (zone === 'careful') return 'warning';
+  return 'neutral';
+}
+
+function kindTone(kind: SubjectKind | undefined): Tone {
+  if (kind === 'lab') return 'lab';
+  if (kind === 'project') return 'warning';
+  if (kind === 'other') return 'neutral';
+  return 'accent';
+}
+
+function kindIcon(kind: SubjectKind | undefined): IconName {
+  if (kind === 'lab') return 'lab';
+  if (kind === 'project') return 'bolt';
+  return 'book';
+}
+
+function kindLabel(kind: SubjectKind | undefined): string {
+  if (kind === 'lab') return 'Lab';
+  if (kind === 'project') return 'Project';
+  if (kind === 'other') return 'Class';
+  return 'Theory';
+}
+
+function statusTone(status: AttendanceStatus): Tone {
+  if (status === 'present') return 'success';
+  if (status === 'absent') return 'danger';
+  if (status === 'no-class') return 'warning';
+  return 'neutral';
+}
+
+function statusLabel(status: AttendanceStatus): string {
+  if (status === 'present') return 'Present';
+  if (status === 'absent') return 'Absent';
+  if (status === 'no-class') return 'No class';
+  return 'Pending';
 }
 
 export default function HomeScreen() {
@@ -135,7 +203,10 @@ export default function HomeScreen() {
 
   const hasTimetable = (timetable?.slots.length ?? 0) > 0;
   const todaySlots = useMemo(
-    () => timetable?.slots.filter((slot) => slot.day === canonicalDay(now)) ?? [],
+    () =>
+      [...(timetable?.slots.filter((slot) => slot.day === canonicalDay(now)) ?? [])].sort(
+        (a, b) => a.startMinute - b.startMinute,
+      ),
     [now, timetable],
   );
   const pendingCount = useMemo(() => {
@@ -146,6 +217,15 @@ export default function HomeScreen() {
     );
     return todaySlots.filter((slot) => !marked.has(slot.id)).length;
   }, [todayRecords, todaySlots]);
+
+  const statusBySlot = useMemo(
+    () => new Map(todayRecords.map((record) => [record.slotId, record.status])),
+    [todayRecords],
+  );
+  const subjectById = useMemo(
+    () => new Map(timetable?.subjects.map((subject) => [subject.id, subject]) ?? []),
+    [timetable],
+  );
 
   const overallSummary = useMemo(
     () =>
@@ -284,240 +364,473 @@ export default function HomeScreen() {
     loadDemo();
   }
 
-  const header = (
-    <View style={styles.header}>
-      <View style={styles.headerText}>
-        <Text style={[styles.logo, { color: colors.textPrimary }]}>MarkMe</Text>
-        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          {hasTimetable
-            ? 'Your timetable and attendance decision, at a glance.'
-            : 'Any timetable format in. One clean timetable and attendance decision out.'}
-        </Text>
-      </View>
-      <Pressable
-        onPress={() => setThemeMode(isDark ? 'light' : 'dark')}
-        style={[styles.themeButton, { backgroundColor: colors.surfaceContainer }]}>
-        <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>
-          {isDark ? 'Light' : 'Dark'}
-        </Text>
-      </Pressable>
-    </View>
+  const anyLoading = loadingDemo || loadingImport || loadingPdf;
+  const hour = now.getHours();
+  const greeting =
+    hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const dateLabel = now.toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+  const decision =
+    overallSummary.zone === 'no-data'
+      ? 'Mark today’s lectures to get your first decision.'
+      : overallSummary.mustAttend > 0
+        ? `Attend next ${overallSummary.mustAttend} lectures to recover.`
+        : overallSummary.canSkip > 0
+          ? `You can safely skip ${overallSummary.canSkip} lectures.`
+          : 'Careful: do not skip the next lecture.';
+  const heroTone = zoneTone(overallSummary.zone);
+  const heroPct =
+    overallSummary.percentage === null
+      ? 0
+      : Math.max(0, Math.min(100, overallSummary.percentage));
+
+  const iconButton = (icon: IconName, label: string, onPress: () => void) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.iconButton,
+        { backgroundColor: colors.surfaceContainer, opacity: pressed ? 0.72 : 1 },
+      ]}>
+      <AppIcon name={icon} size={21} />
+    </Pressable>
   );
 
   const importOptions = (
-    <View style={styles.options}>
-      {options.map((option) => (
-        <Pressable
-          key={option.id}
-          disabled={loadingDemo || loadingImport || loadingPdf}
-          onPress={() => handleOption(option.id, option.title)}
-          style={({ pressed }) => [
-            styles.card,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              opacity: pressed || loadingDemo || loadingImport || loadingPdf ? 0.75 : 1,
-            },
-          ]}>
-          <View style={styles.cardHeader}>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-              {hasTimetable && option.id === 'demo'
+    <View style={styles.stack}>
+      {options.map((option) => {
+        const loading =
+          (option.id === 'demo' && loadingDemo) ||
+          (option.id === 'excel' && loadingImport) ||
+          (option.id === 'pdf' && loadingPdf);
+        return (
+          <ListRow
+            key={option.id}
+            icon={option.icon}
+            tone={option.tone}
+            title={
+              hasTimetable && option.id === 'demo'
                 ? 'Reset with demo timetable'
-                : option.title}
-            </Text>
-            {(option.id === 'demo' && loadingDemo) ||
-            (option.id === 'excel' && loadingImport) ||
-            (option.id === 'pdf' && loadingPdf) ? (
-              <ActivityIndicator color={colors.accent} />
-            ) : null}
-          </View>
-          <Text style={{ color: colors.textSecondary }}>{option.description}</Text>
-        </Pressable>
-      ))}
+                : option.title
+            }
+            subtitle={option.description}
+            disabled={anyLoading}
+            onPress={() => handleOption(option.id, option.title)}
+            trailing={
+              loading ? (
+                <ActivityIndicator color={colors.accent} />
+              ) : (
+                <AppIcon name="chevron" size={20} color={colors.textSecondary} />
+              )
+            }
+          />
+        );
+      })}
     </View>
   );
 
   if (!timetable) {
     return (
-      <SafeAreaView style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
-      </SafeAreaView>
+      <Screen scroll={false}>
+        <View style={styles.center}>
+          <View style={[styles.brandMark, { backgroundColor: colors.primaryContainer }]}>
+            <AppIcon name="check" size={30} color={colors.onPrimaryContainer} />
+          </View>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (!hasTimetable) {
+    return (
+      <Screen>
+        <View style={styles.onboardingHead}>
+          <View style={styles.brandRow}>
+            <View style={[styles.brandMark, { backgroundColor: colors.primaryContainer }]}>
+              <AppIcon name="check" size={30} color={colors.onPrimaryContainer} />
+            </View>
+            <View style={styles.flexText}>
+              <Text style={[styles.eyebrow, { color: colors.accent }]}>MARKME</Text>
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                Timetable in. Decision out.
+              </Text>
+            </View>
+            {iconButton(isDark ? 'light' : 'dark', isDark ? 'Switch to light theme' : 'Switch to dark theme', () =>
+              setThemeMode(isDark ? 'light' : 'dark'),
+            )}
+          </View>
+          <Text style={[styles.headline, { color: colors.textPrimary }]}>
+            Attendance,{'\n'}decided.
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Any timetable format in. One clean timetable and attendance decision out.
+          </Text>
+        </View>
+
+        <SectionTitle title="Add your timetable" subtitle="Pick whichever format you have" />
+        {importOptions}
+
+        <Callout
+          icon="lock"
+          tone="success"
+          title="Private by design"
+          message="No login needed. Excel/CSV and PDF are read on this device; your timetable stays here."
+        />
+        <ListRow
+          icon="settings"
+          tone="neutral"
+          title="Appearance & settings"
+          subtitle="Theme, target percentage and more"
+          onPress={() => router.push('/settings')}
+        />
+        {pdfJob ? (
+          <PdfImportWebView job={pdfJob} onSuccess={handlePdfSuccess} onError={handlePdfError} />
+        ) : null}
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.container}>
-        {header}
-
-        {hasTimetable ? (
-          <>
-            <View
-              style={[
-                styles.heroCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}>
-              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>
-                Overall attendance
-              </Text>
-              <Text style={[styles.heroPercent, { color: colors.textPrimary }]}>
-                {formatPercent(overallSummary.percentage)}
-              </Text>
-              <Text style={{ color: colors.textSecondary }}>
-                {overallSummary.present} present • {overallSummary.absent} absent • Target{' '}
-                {defaultTargetPercent}%
-              </Text>
-              <Text style={[styles.decision, { color: colors.textPrimary }]}>
-                {overallSummary.zone === 'no-data'
-                  ? 'Mark today’s lectures to get your first decision.'
-                  : overallSummary.mustAttend > 0
-                    ? `Attend next ${overallSummary.mustAttend} lectures to recover.`
-                    : overallSummary.canSkip > 0
-                      ? `You can safely skip ${overallSummary.canSkip} lectures.`
-                      : 'Careful: do not skip the next lecture.'}
-              </Text>
-            </View>
-
-            <View style={styles.statsRow}>
-              <View
-                style={[
-                  styles.statCard,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}>
-                <Text style={[styles.statValue, { color: colors.textPrimary }]}>
-                  {todaySlots.length}
-                </Text>
-                <Text style={{ color: colors.textSecondary }}>Lectures today</Text>
-              </View>
-              <View
-                style={[
-                  styles.statCard,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}>
-                <Text style={[styles.statValue, { color: colors.textPrimary }]}>
-                  {pendingCount}
-                </Text>
-                <Text style={{ color: colors.textSecondary }}>Pending marking</Text>
-              </View>
-            </View>
-
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}>
-              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>
-                Next lecture
-              </Text>
-              {nextLecture ? (
-                <>
-                  <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-                    {nextSubject?.name ?? 'Unknown subject'}
-                  </Text>
-                  <Text style={{ color: colors.textSecondary }}>
-                    {nextLecture.dayOffset === 0
-                      ? 'Today'
-                      : nextLecture.dayOffset === 1
-                        ? 'Tomorrow'
-                        : nextLecture.date.toLocaleDateString('en-IN', {
-                            weekday: 'long',
-                          })}{' '}
-                    • {formatTime(nextLecture.slot.startMinute)} –{' '}
-                    {formatTime(nextLecture.slot.endMinute)} • {nextLecture.slot.room}
-                  </Text>
-                </>
-              ) : (
-                <Text style={{ color: colors.textSecondary }}>
-                  No upcoming lecture in this timetable.
-                </Text>
-              )}
-            </View>
-
-            <View style={styles.quickActions}>
-              {[
-                { label: 'Mark attendance', route: '/attendance' as const },
-                { label: 'What-if simulator', route: '/what-if' as const },
-                { label: 'Timetable', route: '/timetable' as const },
-                { label: 'Settings', route: '/settings' as const },
-              ].map((action) => (
-                <Pressable
-                  key={action.route}
-                  onPress={() => router.push(action.route)}
-                  style={[styles.quickButton, { backgroundColor: colors.primary }]}>
-                  <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>
-                    {action.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              Manage timetable
-            </Text>
-            {importOptions}
-          </>
-        ) : (
-          <>
-            {importOptions}
-            <Pressable
-              onPress={() => router.push('/settings')}
-              style={[styles.settingsButton, { backgroundColor: colors.surfaceContainer }]}>
-              <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>
-                Appearance & settings
-              </Text>
-            </Pressable>
-          </>
+    <Screen>
+      <View style={styles.header}>
+        <View style={styles.flexText}>
+          <Text style={[styles.eyebrow, { color: colors.accent }]}>
+            {dateLabel.toUpperCase()}
+          </Text>
+          <Text style={[styles.greeting, { color: colors.textPrimary }]}>{greeting}</Text>
+          <Text style={[styles.caption, { color: colors.textSecondary }]}>
+            Your timetable and attendance decision, at a glance.
+          </Text>
+        </View>
+        {iconButton(isDark ? 'light' : 'dark', isDark ? 'Switch to light theme' : 'Switch to dark theme', () =>
+          setThemeMode(isDark ? 'light' : 'dark'),
         )}
+        {iconButton('settings', 'Settings', () => router.push('/settings'))}
+      </View>
 
-        <Text style={[styles.privacy, { color: colors.textSecondary }]}>
-          No login needed. Excel/CSV and PDF are read on this device; your timetable stays here.
-        </Text>
-      </ScrollView>
-      {pdfJob ? (
-        <PdfImportWebView
-          job={pdfJob}
-          onSuccess={handlePdfSuccess}
-          onError={handlePdfError}
+      <Card
+        style={[
+          styles.hero,
+          { backgroundColor: colors.primaryContainer, borderColor: 'transparent' },
+        ]}>
+        <View style={styles.heroRow}>
+          <View style={styles.flexText}>
+            <Text style={[styles.heroEyebrow, { color: colors.onPrimaryContainer }]}>
+              OVERALL ATTENDANCE
+            </Text>
+            <Text style={[styles.heroDecision, { color: colors.onPrimaryContainer }]}>
+              {decision}
+            </Text>
+            <Text style={[styles.heroMeta, { color: colors.onPrimaryContainer }]}>
+              {overallSummary.present} present • {overallSummary.absent} absent • Target{' '}
+              {defaultTargetPercent}%
+            </Text>
+          </View>
+          <ProgressRing
+            value={overallSummary.percentage}
+            label="overall"
+            tone={heroTone === 'neutral' ? 'accent' : heroTone}
+            size={104}
+            dark
+          />
+        </View>
+        <View style={styles.heroTrack}>
+          <View
+            style={[
+              styles.heroFill,
+              {
+                width: `${heroPct}%`,
+                backgroundColor: toneColors(colors, heroTone).base,
+              },
+            ]}
+          />
+        </View>
+        <View style={styles.heroFoot}>
+          <Text style={[styles.heroMeta, { color: colors.onPrimaryContainer }]}>
+            {formatPercent(overallSummary.percentage)} of marked lectures
+          </Text>
+          <Chip
+            label={
+              overallSummary.zone === 'no-data'
+                ? 'No data yet'
+                : overallSummary.mustAttend > 0
+                  ? `Must attend ${overallSummary.mustAttend}`
+                  : overallSummary.canSkip > 0
+                    ? `Can skip ${overallSummary.canSkip}`
+                    : 'Careful zone'
+            }
+            tone={heroTone}
+            selected
+          />
+        </View>
+      </Card>
+
+      {nextLecture ? (
+        <Card tone={kindTone(nextSubject?.kind)} style={styles.nextCard}>
+          <View style={styles.nextRow}>
+            <IconBadge icon={kindIcon(nextSubject?.kind)} tone={kindTone(nextSubject?.kind)} size={50} />
+            <View style={styles.flexText}>
+              <Text
+                style={[
+                  styles.eyebrow,
+                  { color: toneColors(colors, kindTone(nextSubject?.kind)).onSubtle },
+                ]}>
+                NEXT LECTURE •{' '}
+                {(nextLecture.dayOffset === 0
+                  ? 'Today'
+                  : nextLecture.dayOffset === 1
+                    ? 'Tomorrow'
+                    : nextLecture.date.toLocaleDateString('en-IN', { weekday: 'long' })
+                ).toUpperCase()}
+              </Text>
+              <Text
+                style={[
+                  styles.nextTitle,
+                  { color: toneColors(colors, kindTone(nextSubject?.kind)).onSubtle },
+                ]}>
+                {nextSubject?.name ?? 'Unknown subject'}
+              </Text>
+              <Text
+                style={[
+                  styles.caption,
+                  { color: toneColors(colors, kindTone(nextSubject?.kind)).onSubtle },
+                ]}>
+                {formatTime(nextLecture.slot.startMinute)} –{' '}
+                {formatTime(nextLecture.slot.endMinute)}
+                {nextLecture.slot.room ? ` • ${nextLecture.slot.room}` : ''}
+              </Text>
+            </View>
+            <Chip label={kindLabel(nextSubject?.kind)} tone={kindTone(nextSubject?.kind)} selected />
+          </View>
+        </Card>
+      ) : (
+        <EmptyState
+          icon="calendar"
+          title="No upcoming lecture"
+          message="No upcoming lecture in this timetable."
+        />
+      )}
+
+      {pendingCount > 0 ? (
+        <Callout
+          icon="pending"
+          tone="warning"
+          title={`${pendingCount} lecture${pendingCount === 1 ? '' : 's'} pending marking`}
+          message="Mark today’s lectures so your decision stays accurate."
+          action={
+            <PillButton
+              label="Mark"
+              icon="check"
+              onPress={() => router.push('/attendance')}
+              style={styles.calloutAction}
+            />
+          }
+        />
+      ) : todaySlots.length > 0 ? (
+        <Callout
+          icon="success"
+          tone="success"
+          title="All of today is marked"
+          message="Your attendance decision is up to date."
         />
       ) : null}
-    </SafeAreaView>
+
+      <SectionTitle
+        title="Today"
+        subtitle={`${dateLabel} • ${todaySlots.length} lecture${todaySlots.length === 1 ? '' : 's'}`}
+        action={
+          <Chip label="Timetable" icon="timetable" onPress={() => router.push('/timetable')} />
+        }
+      />
+      {todaySlots.length === 0 ? (
+        <EmptyState
+          icon="calendar"
+          title="No lectures today"
+          message="Enjoy the break — your next lecture is shown above."
+        />
+      ) : (
+        <View style={styles.stack}>
+          {todaySlots.map((slot) => {
+            const subject = subjectById.get(slot.subjectId);
+            const status = statusBySlot.get(slot.id) ?? 'pending';
+            const tone = kindTone(subject?.kind);
+            return (
+              <Card key={slot.id} style={styles.timelineCard}>
+                <View style={styles.timelineRow}>
+                  <View style={styles.timeRail}>
+                    <Text style={[styles.timeStart, { color: colors.textPrimary }]}>
+                      {formatTime(slot.startMinute)}
+                    </Text>
+                    <View
+                      style={[
+                        styles.railLine,
+                        { backgroundColor: toneColors(colors, tone).base },
+                      ]}
+                    />
+                    <Text style={[styles.timeEnd, { color: colors.textSecondary }]}>
+                      {formatTime(slot.endMinute)}
+                    </Text>
+                  </View>
+                  <View style={styles.flexText}>
+                    <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+                      {subject?.name ?? 'Unknown subject'}
+                    </Text>
+                    <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                      {[subject?.code, slot.room].filter(Boolean).join(' • ') || '—'}
+                    </Text>
+                    <View style={styles.chipRow}>
+                      <Chip label={kindLabel(subject?.kind)} tone={tone} selected />
+                      <Chip
+                        label={statusLabel(status)}
+                        tone={statusTone(status)}
+                        selected={status !== 'pending'}
+                      />
+                    </View>
+                  </View>
+                </View>
+              </Card>
+            );
+          })}
+        </View>
+      )}
+
+      <View style={styles.statsRow}>
+        <StatCard
+          value={String(todaySlots.length)}
+          label="Lectures today"
+          icon="today"
+          tone="accent"
+        />
+        <StatCard
+          value={String(pendingCount)}
+          label="Pending marking"
+          icon="pending"
+          tone={pendingCount > 0 ? 'warning' : 'success'}
+        />
+      </View>
+
+      <SectionTitle title="Quick actions" />
+      <View style={styles.quickGrid}>
+        {(
+          [
+            { label: 'Mark attendance', route: '/attendance', icon: 'attendance', tone: 'success' },
+            { label: 'What-if simulator', route: '/what-if', icon: 'calculator', tone: 'accent' },
+            { label: 'Timetable', route: '/timetable', icon: 'timetable', tone: 'lab' },
+            { label: 'Settings', route: '/settings', icon: 'settings', tone: 'neutral' },
+          ] as const
+        ).map((action) => (
+          <Pressable
+            key={action.route}
+            accessibilityRole="button"
+            onPress={() => router.push(action.route)}
+            style={({ pressed }) => [
+              styles.quickCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: isDark ? colors.border : 'transparent',
+                opacity: pressed ? 0.8 : 1,
+                transform: [{ scale: pressed ? 0.99 : 1 }],
+              },
+            ]}>
+            <IconBadge icon={action.icon} tone={action.tone} size={42} />
+            <Text style={[styles.quickLabel, { color: colors.textPrimary }]}>
+              {action.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <SectionTitle
+        title="Manage timetable"
+        subtitle="Replace or rebuild your current timetable"
+      />
+      {importOptions}
+
+      <Callout
+        icon="lock"
+        tone="neutral"
+        title="On this device only"
+        message="No login needed. Excel/CSV and PDF are read on this device; your timetable stays here."
+      />
+      {pdfJob ? (
+        <PdfImportWebView job={pdfJob} onSuccess={handlePdfSuccess} onError={handlePdfError} />
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  container: { padding: 24, paddingBottom: 120, gap: 22 },
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
-  headerText: { flex: 1, gap: 8 },
-  logo: { fontSize: 42, fontWeight: '800' },
-  subtitle: { fontSize: 16, lineHeight: 23 },
-  themeButton: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 },
-  heroCard: { padding: 22, borderWidth: 1, borderRadius: 28, gap: 8 },
-  cardLabel: { fontSize: 14, fontWeight: '800' },
-  heroPercent: { fontSize: 48, fontWeight: '800' },
-  decision: { fontWeight: '700', lineHeight: 21 },
-  statsRow: { flexDirection: 'row', gap: 14 },
-  statCard: {
-    flex: 1,
-    padding: 18,
-    borderWidth: 1,
-    borderRadius: 24,
-    gap: 4,
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
+  flexText: { flex: 1, gap: 3, minWidth: 0 },
+  caption: { fontSize: 12.5, lineHeight: 17 },
+  eyebrow: { fontSize: 11, fontWeight: '800', letterSpacing: 1.1 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  greeting: { fontSize: 31, lineHeight: 36, fontWeight: '800', letterSpacing: -0.7 },
+  iconButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
   },
-  statValue: { fontSize: 32, fontWeight: '800' },
-  quickActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  quickButton: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 999 },
-  sectionTitle: { fontSize: 22, fontWeight: '800' },
-  options: { gap: 14 },
-  card: { padding: 20, borderWidth: 1, borderRadius: 24, gap: 6 },
-  cardHeader: {
+  onboardingHead: { gap: spacing.md, paddingTop: spacing.xl },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  brandMark: {
+    width: 58,
+    height: 58,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headline: { fontSize: 46, lineHeight: 50, fontWeight: '800', letterSpacing: -1.2 },
+  subtitle: { fontSize: 16, lineHeight: 23 },
+  stack: { gap: spacing.md },
+  hero: { gap: spacing.lg },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  heroEyebrow: { fontSize: 11, fontWeight: '800', letterSpacing: 1.1, opacity: 0.72 },
+  heroDecision: { fontSize: 23, lineHeight: 29, fontWeight: '800', letterSpacing: -0.4 },
+  heroMeta: { fontSize: 13, lineHeight: 18, opacity: 0.82 },
+  heroTrack: {
+    height: 8,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  heroFill: { height: '100%', borderRadius: radii.pill },
+  heroFoot: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: spacing.md,
+    flexWrap: 'wrap',
   },
-  cardTitle: { fontSize: 19, fontWeight: '700' },
-  settingsButton: { paddingVertical: 14, borderRadius: 999, alignItems: 'center' },
-  privacy: { textAlign: 'center', fontSize: 13 },
+  nextCard: { gap: spacing.sm },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  nextTitle: { fontSize: 19, lineHeight: 24, fontWeight: '800' },
+  calloutAction: { minHeight: 42, paddingVertical: 9, paddingHorizontal: 16, alignSelf: 'center' },
+  timelineCard: { paddingVertical: 14 },
+  timelineRow: { flexDirection: 'row', gap: spacing.lg },
+  timeRail: { width: 74, alignItems: 'flex-start', gap: 4 },
+  timeStart: { fontSize: 14, fontWeight: '800' },
+  timeEnd: { fontSize: 12.5 },
+  railLine: { width: 4, flex: 1, minHeight: 14, borderRadius: radii.pill, marginLeft: 2 },
+  rowTitle: { fontSize: 16, lineHeight: 21, fontWeight: '800' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  statsRow: { flexDirection: 'row', gap: spacing.md },
+  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  quickCard: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    padding: 16,
+    gap: spacing.md,
+  },
+  quickLabel: { fontSize: 15, lineHeight: 20, fontWeight: '800' },
 });

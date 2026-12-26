@@ -4,13 +4,30 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  AppIcon,
+  Callout,
+  Card,
+  Chip,
+  EmptyState,
+  IconBadge,
+  PillButton,
+  ProgressBar,
+  ProgressRing,
+  Screen,
+  ScreenHeader,
+  SectionTitle,
+  radii,
+  spacing,
+  toneColors,
+  type IconName,
+  type Tone,
+} from '@/components/ui';
 import {
   getAttendanceForDate,
   getCalendarEventsForDate,
@@ -28,6 +45,7 @@ import type {
   AttendanceStatus,
   CalendarEvent,
   CanonicalTimetable,
+  SubjectKind,
   TimetableSlot,
 } from '@/domain/timetable';
 import { refreshReminders } from '@/reminders/scheduler';
@@ -40,10 +58,15 @@ import {
   toDateKey,
 } from '@/utils/date-time';
 
-const statusOptions: { value: AttendanceStatus; label: string }[] = [
-  { value: 'present', label: 'Present' },
-  { value: 'absent', label: 'Absent' },
-  { value: 'no-class', label: 'No class' },
+const statusOptions: {
+  value: AttendanceStatus;
+  label: string;
+  icon: IconName;
+  tone: Tone;
+}[] = [
+  { value: 'present', label: 'Present', icon: 'check', tone: 'success' },
+  { value: 'absent', label: 'Absent', icon: 'close', tone: 'danger' },
+  { value: 'no-class', label: 'No class', icon: 'pending', tone: 'warning' },
 ];
 
 const zoneLabels: Record<AttendanceZone, string> = {
@@ -64,6 +87,33 @@ function decisionText(summary: AttendanceSummary): string {
   return 'Do not skip the next lecture.';
 }
 
+function zoneTone(zone: AttendanceZone): Tone {
+  if (zone === 'safe') return 'success';
+  if (zone === 'danger') return 'danger';
+  if (zone === 'careful') return 'warning';
+  return 'neutral';
+}
+
+function kindTone(kind: SubjectKind | undefined): Tone {
+  if (kind === 'lab') return 'lab';
+  if (kind === 'project') return 'warning';
+  if (kind === 'other') return 'neutral';
+  return 'accent';
+}
+
+function kindIcon(kind: SubjectKind | undefined): IconName {
+  if (kind === 'lab') return 'lab';
+  if (kind === 'project') return 'bolt';
+  return 'book';
+}
+
+function kindLabel(kind: SubjectKind | undefined): string {
+  if (kind === 'lab') return 'Lab';
+  if (kind === 'project') return 'Project';
+  if (kind === 'other') return 'Class';
+  return 'Theory';
+}
+
 export default function AttendanceScreen() {
   const router = useRouter();
   const { colors } = useTheme();
@@ -79,6 +129,7 @@ export default function AttendanceScreen() {
 
   const dateKey = toDateKey(selectedDate);
   const day = canonicalDay(selectedDate);
+  const isToday = dateKey === toDateKey(new Date());
 
   const loadData = useCallback(async () => {
     const [loadedTimetable, records, loadedCounts, loadedEvents] = await Promise.all([
@@ -111,7 +162,10 @@ export default function AttendanceScreen() {
   );
 
   const todaySlots = useMemo(
-    () => timetable?.slots.filter((slot) => slot.day === day) ?? [],
+    () =>
+      [...(timetable?.slots.filter((slot) => slot.day === day) ?? [])].sort(
+        (a, b) => a.startMinute - b.startMinute,
+      ),
     [day, timetable],
   );
 
@@ -174,224 +228,278 @@ export default function AttendanceScreen() {
     }
   }
 
-  function statusColors(status: AttendanceStatus, selected: boolean) {
-    if (!selected) {
-      return { backgroundColor: colors.surfaceContainer, color: colors.textPrimary };
-    }
-    if (status === 'present') {
-      return { backgroundColor: colors.successSubtle, color: colors.onSuccessSubtle };
-    }
-    if (status === 'absent') {
-      return { backgroundColor: colors.dangerSubtle, color: colors.onDangerSubtle };
-    }
-    return { backgroundColor: colors.warningSubtle, color: colors.onWarningSubtle };
-  }
-
-  function zoneColors(zone: AttendanceZone) {
-    if (zone === 'safe') {
-      return { backgroundColor: colors.successSubtle, color: colors.onSuccessSubtle };
-    }
-    if (zone === 'danger') {
-      return { backgroundColor: colors.dangerSubtle, color: colors.onDangerSubtle };
-    }
-    if (zone === 'careful') {
-      return { backgroundColor: colors.warningSubtle, color: colors.onWarningSubtle };
-    }
-    return { backgroundColor: colors.surfaceContainer, color: colors.textSecondary };
-  }
-
   if (!timetable) {
     return (
-      <SafeAreaView style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
-      </SafeAreaView>
+      <Screen scroll={false}>
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      </Screen>
     );
   }
 
-  const overallZone = zoneColors(overallSummary.zone);
-
+  const overallTone = zoneTone(overallSummary.zone);
+  const heroPct =
+    overallSummary.percentage === null
+      ? 0
+      : Math.max(0, Math.min(100, overallSummary.percentage));
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Attendance</Text>
+    <Screen>
+      <ScreenHeader
+        eyebrow="MarkMe"
+        title="Attendance"
+        subtitle="Mark lectures and see exactly where you stand."
+      />
 
-        <View
-          style={[
-            styles.summaryCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}>
-          <View style={styles.summaryHeader}>
-            <View>
-              <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>
-                Overall attendance
-              </Text>
-              <Text style={[styles.summaryPercent, { color: colors.textPrimary }]}>
-                {formatPercent(overallSummary.percentage)}
-              </Text>
-            </View>
-            <View style={[styles.zoneBadge, { backgroundColor: overallZone.backgroundColor }]}>
-              <Text style={{ color: overallZone.color, fontWeight: '800' }}>
-                {zoneLabels[overallSummary.zone]}
-              </Text>
-            </View>
+      <Card
+        style={[
+          styles.hero,
+          { backgroundColor: colors.primaryContainer, borderColor: 'transparent' },
+        ]}>
+        <View style={styles.heroRow}>
+          <View style={styles.flexText}>
+            <Text style={[styles.heroEyebrow, { color: colors.onPrimaryContainer }]}>
+              OVERALL ATTENDANCE
+            </Text>
+            <Text style={[styles.heroDecision, { color: colors.onPrimaryContainer }]}>
+              {decisionText(overallSummary)}
+            </Text>
+            <Text style={[styles.heroMeta, { color: colors.onPrimaryContainer }]}>
+              {overallSummary.present} present • {overallSummary.absent} absent • Target{' '}
+              {defaultTargetPercent}%
+            </Text>
           </View>
-          <Text style={{ color: colors.textSecondary }}>
-            {overallSummary.present} present • {overallSummary.absent} absent • Target{' '}
-            {defaultTargetPercent}%
-          </Text>
-          <Text style={[styles.decision, { color: colors.textPrimary }]}>
-            {decisionText(overallSummary)}
-          </Text>
+          <ProgressRing
+            value={overallSummary.percentage}
+            label="overall"
+            tone={overallTone === 'neutral' ? 'accent' : overallTone}
+            size={104}
+            dark
+          />
         </View>
-
-        <Pressable
-          onPress={() => router.push('/what-if')}
-          style={[styles.whatIfButton, { backgroundColor: colors.accentSubtle }]}>
-          <Text style={{ color: colors.onAccentSubtle, fontWeight: '800' }}>
-            What-if simulator: bunk / attend karke dekho
-          </Text>
-        </Pressable>
-
-        {dateEvents.length > 0 ? (
+        <View style={styles.heroTrack}>
           <View
             style={[
-              styles.eventBanner,
-              {
-                backgroundColor: dateEvents.some(
-                  (event) => event.type === 'holiday' || event.type === 'study-leave',
-                )
-                  ? colors.warningSubtle
-                  : colors.accentSubtle,
-                borderColor: colors.border,
-              },
-            ]}>
-            {dateEvents.map((event) => (
-              <Text
+              styles.heroFill,
+              { width: `${heroPct}%`, backgroundColor: toneColors(colors, overallTone).base },
+            ]}
+          />
+        </View>
+        <View style={styles.heroFoot}>
+          <Text style={[styles.heroMeta, { color: colors.onPrimaryContainer }]}>
+            {formatPercent(overallSummary.percentage)} of marked lectures
+          </Text>
+          <Chip label={zoneLabels[overallSummary.zone]} tone={overallTone} selected />
+        </View>
+      </Card>
+
+      <PillButton
+        label="What-if simulator: bunk / attend karke dekho"
+        icon="calculator"
+        variant="accent"
+        onPress={() => router.push('/what-if')}
+      />
+
+      {dateEvents.length > 0 ? (
+        <View style={styles.stack}>
+          {dateEvents.map((event) => {
+            const blocked = event.type === 'holiday' || event.type === 'study-leave';
+            return (
+              <Callout
                 key={event.id}
-                style={{
-                  color:
-                    event.type === 'holiday' || event.type === 'study-leave'
-                      ? colors.onWarningSubtle
-                      : colors.onAccentSubtle,
-                  fontWeight: '800',
-                }}>
-                {event.type === 'holiday'
-                  ? 'Holiday'
-                  : event.type === 'study-leave'
-                    ? 'Study leave'
-                    : event.type === 'exam'
-                      ? 'Exam'
-                      : 'Event'}
-                : {event.title}
-              </Text>
-            ))}
-            {dateEvents.some(
-              (event) => event.type === 'holiday' || event.type === 'study-leave',
-            ) ? (
-              <Text style={{ color: colors.onWarningSubtle }}>
-                Ye no-class day hai. Is din ke purane records delete nahi hue hain, lekin
-                jab tak ye calendar block hai, percentage me count nahi honge.
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-
-        <View style={styles.dateRow}>
-          <Pressable
-            onPress={() => changeDate(-1)}
-            style={[styles.dateButton, { backgroundColor: colors.surfaceContainer }]}>
-            <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>‹</Text>
-          </Pressable>
-          <Text style={[styles.dateText, { color: colors.textPrimary }]}>
-            {selectedDate.toLocaleDateString('en-IN', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'short',
-            })}
-          </Text>
-          <Pressable
-            onPress={() => changeDate(1)}
-            style={[styles.dateButton, { backgroundColor: colors.surfaceContainer }]}>
-            <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>›</Text>
-          </Pressable>
+                icon="event"
+                tone={blocked ? 'warning' : 'accent'}
+                title={`${
+                  event.type === 'holiday'
+                    ? 'Holiday'
+                    : event.type === 'study-leave'
+                      ? 'Study leave'
+                      : event.type === 'exam'
+                        ? 'Exam'
+                        : 'Event'
+                }: ${event.title}`}
+                message={
+                  blocked
+                    ? 'Ye no-class day hai. Is din ke purane records delete nahi hue hain, lekin jab tak ye calendar block hai, percentage me count nahi honge.'
+                    : undefined
+                }
+              />
+            );
+          })}
         </View>
+      ) : null}
 
-        {todaySlots.length > 0 ? (
-          <Pressable
-            disabled={savingSlotId !== null}
-            onPress={markAllPresent}
-            style={[styles.allPresentButton, { backgroundColor: colors.primary }]}>
-            <Text style={{ color: colors.onPrimary, fontWeight: '700' }}>
-              Mark all present
-            </Text>
-          </Pressable>
-        ) : null}
-
-        {todaySlots.length === 0 ? (
-          <View
-            style={[
-              styles.emptyCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}>
-            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-              No lectures
-            </Text>
-            <Text style={{ color: colors.textSecondary }}>
-              Is din timetable me koi lecture nahi hai.
+      <Card style={styles.dateCard}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Previous day"
+          onPress={() => changeDate(-1)}
+          style={({ pressed }) => [
+            styles.dateButton,
+            { backgroundColor: colors.surfaceContainer, opacity: pressed ? 0.72 : 1 },
+          ]}>
+          <AppIcon name="back" size={20} />
+        </Pressable>
+        <View style={styles.dateTextWrap}>
+          <View style={styles.dateTitleRow}>
+            <AppIcon name="calendar" size={18} color={colors.accent} />
+            <Text style={[styles.dateText, { color: colors.textPrimary }]}>
+              {selectedDate.toLocaleDateString('en-IN', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'short',
+              })}
             </Text>
           </View>
-        ) : (
-          todaySlots.map((slot) => {
+          {isToday ? (
+            <Chip label="Today" tone="accent" selected />
+          ) : (
+            <Chip label="Go to today" icon="today" onPress={() => setSelectedDate(new Date())} />
+          )}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Next day"
+          onPress={() => changeDate(1)}
+          style={({ pressed }) => [
+            styles.dateButton,
+            { backgroundColor: colors.surfaceContainer, opacity: pressed ? 0.72 : 1 },
+          ]}>
+          <AppIcon name="chevron" size={20} />
+        </Pressable>
+      </Card>
+
+      <SectionTitle
+        title="Lectures"
+        subtitle={`${todaySlots.length} lecture${todaySlots.length === 1 ? '' : 's'} on this day`}
+        action={
+          todaySlots.length > 0 ? (
+            <Chip
+              label="Mark all present"
+              icon="check"
+              tone="success"
+              selected
+              disabled={savingSlotId !== null}
+              onPress={markAllPresent}
+            />
+          ) : undefined
+        }
+      />
+
+      {todaySlots.length === 0 ? (
+        <EmptyState
+          icon="calendar"
+          title="No lectures"
+          message="Is din timetable me koi lecture nahi hai."
+        />
+      ) : (
+        <View style={styles.stack}>
+          {todaySlots.map((slot) => {
             const subject = subjectById.get(slot.subjectId);
             const selectedStatus = statusBySlot[slot.id] ?? 'pending';
-
+            const tone = kindTone(subject?.kind);
             return (
-              <View
-                key={slot.id}
-                style={[
-                  styles.card,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}>
-                <Text style={[styles.subject, { color: colors.textPrimary }]}>
-                  {subject?.name ?? 'Unknown subject'}
-                </Text>
-                <Text style={{ color: colors.textSecondary }}>
-                  {formatTime(slot.startMinute)} – {formatTime(slot.endMinute)}
-                  {'  •  '}
-                  {slot.room}
-                  {'  •  '}
-                  {selectedStatus === 'pending' ? 'Pending' : selectedStatus}
-                </Text>
-                <View style={styles.statusRow}>
+              <Card key={slot.id} style={styles.lectureCard}>
+                <View style={styles.timelineRow}>
+                  <View style={styles.timeRail}>
+                    <Text style={[styles.timeStart, { color: colors.textPrimary }]}>
+                      {formatTime(slot.startMinute)}
+                    </Text>
+                    <View
+                      style={[styles.railLine, { backgroundColor: toneColors(colors, tone).base }]}
+                    />
+                    <Text style={[styles.timeEnd, { color: colors.textSecondary }]}>
+                      {formatTime(slot.endMinute)}
+                    </Text>
+                  </View>
+                  <View style={styles.flexText}>
+                    <View style={styles.lectureHead}>
+                      <Text style={[styles.rowTitle, styles.flexText, { color: colors.textPrimary }]}>
+                        {subject?.name ?? 'Unknown subject'}
+                      </Text>
+                      {savingSlotId === slot.id ? (
+                        <ActivityIndicator color={colors.accent} />
+                      ) : null}
+                    </View>
+                    <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                      {[subject?.code, slot.room].filter(Boolean).join(' • ') || '—'}
+                    </Text>
+                    <View style={styles.chipRow}>
+                      <Chip label={kindLabel(subject?.kind)} tone={tone} selected />
+                      <Chip
+                        label={
+                          selectedStatus === 'pending'
+                            ? 'Pending'
+                            : selectedStatus === 'present'
+                              ? 'Present'
+                              : selectedStatus === 'absent'
+                                ? 'Absent'
+                                : 'No class'
+                        }
+                        tone={
+                          selectedStatus === 'present'
+                            ? 'success'
+                            : selectedStatus === 'absent'
+                              ? 'danger'
+                              : selectedStatus === 'no-class'
+                                ? 'warning'
+                                : 'neutral'
+                        }
+                        selected={selectedStatus !== 'pending'}
+                      />
+                    </View>
+                  </View>
+                </View>
+
+                <View
+                  style={[styles.segmented, { backgroundColor: colors.surfaceContainer }]}>
                   {statusOptions.map((option) => {
                     const selected = selectedStatus === option.value;
-                    const buttonColors = statusColors(option.value, selected);
+                    const toneValue = toneColors(colors, option.tone);
                     return (
                       <Pressable
                         key={option.value}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected, disabled: savingSlotId !== null }}
                         disabled={savingSlotId !== null}
                         onPress={() => markAttendance(slot, option.value)}
-                        style={[
-                          styles.statusButton,
-                          { backgroundColor: buttonColors.backgroundColor },
+                        style={({ pressed }) => [
+                          styles.segment,
+                          {
+                            backgroundColor: selected ? toneValue.subtle : 'transparent',
+                            borderColor: selected ? toneValue.base : 'transparent',
+                            opacity: savingSlotId !== null ? 0.6 : pressed ? 0.78 : 1,
+                          },
                         ]}>
-                        <Text style={{ color: buttonColors.color, fontWeight: '700' }}>
+                        <AppIcon
+                          name={option.icon}
+                          size={16}
+                          color={selected ? toneValue.base : colors.textSecondary}
+                        />
+                        <Text
+                          style={[
+                            styles.segmentLabel,
+                            { color: selected ? toneValue.onSubtle : colors.textSecondary },
+                          ]}>
                           {option.label}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
-              </View>
+              </Card>
             );
-          })
-        )}
+          })}
+        </View>
+      )}
 
-        {timetable.subjects.length > 0 ? (
-          <>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              Subject summary
-            </Text>
+      {timetable.subjects.length > 0 ? (
+        <>
+          <SectionTitle
+            title="Subject summary"
+            subtitle="Per-subject standing against each target"
+          />
+          <View style={styles.stack}>
             {timetable.subjects.map((subject) => {
               const count = countsBySubject.get(subject.id);
               const summary = calculateAttendance(
@@ -399,99 +507,121 @@ export default function AttendanceScreen() {
                 count?.absent ?? 0,
                 subject.targetPercent,
               );
-              const badge = zoneColors(summary.zone);
-
+              const tone = zoneTone(summary.zone);
               return (
-                <View
-                  key={subject.id}
-                  style={[
-                    styles.card,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}>
-                  <View style={styles.summaryHeader}>
-                    <View style={styles.subjectHeaderText}>
-                      <Text style={[styles.subject, { color: colors.textPrimary }]}>
+                <Card key={subject.id} style={styles.subjectCard}>
+                  <View style={styles.subjectHead}>
+                    <IconBadge icon={kindIcon(subject.kind)} tone={kindTone(subject.kind)} size={44} />
+                    <View style={styles.flexText}>
+                      <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
                         {subject.name}
                       </Text>
-                      <Text style={{ color: colors.textSecondary }}>
-                        {subject.code} • Target {subject.targetPercent}%
+                      <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                        {subject.code} • Target {subject.targetPercent}% •{' '}
+                        {kindLabel(subject.kind)}
                       </Text>
                     </View>
-                    <View style={[styles.zoneBadge, { backgroundColor: badge.backgroundColor }]}>
-                      <Text style={{ color: badge.color, fontWeight: '800' }}>
-                        {formatPercent(summary.percentage)}
-                      </Text>
-                    </View>
+                    <Chip
+                      label={formatPercent(summary.percentage)}
+                      tone={tone}
+                      selected
+                    />
                   </View>
-                  <Text style={{ color: colors.textSecondary }}>
-                    {summary.present} present • {summary.absent} absent •{' '}
-                    {zoneLabels[summary.zone]}
-                  </Text>
+                  <ProgressBar value={summary.percentage} tone={tone} />
+                  <View style={styles.subjectFoot}>
+                    <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                      {summary.present} present • {summary.absent} absent
+                    </Text>
+                    <Chip label={zoneLabels[summary.zone]} tone={tone} selected />
+                  </View>
                   <Text style={[styles.decision, { color: colors.textPrimary }]}>
                     {decisionText(summary)}
                   </Text>
-                </View>
+                </Card>
               );
             })}
-          </>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+          </View>
+        </>
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  container: { padding: 24, paddingBottom: 120, gap: 18 },
-  title: { fontSize: 34, fontWeight: '800' },
-  sectionTitle: { fontSize: 22, fontWeight: '800', marginTop: 8 },
-  summaryCard: { padding: 20, borderWidth: 1, borderRadius: 24, gap: 10 },
-  summaryHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 12,
+  flexText: { flex: 1, gap: 3, minWidth: 0 },
+  caption: { fontSize: 12.5, lineHeight: 17 },
+  stack: { gap: spacing.md },
+  hero: { gap: spacing.lg },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  heroEyebrow: { fontSize: 11, fontWeight: '800', letterSpacing: 1.1, opacity: 0.72 },
+  heroDecision: { fontSize: 23, lineHeight: 29, fontWeight: '800', letterSpacing: -0.4 },
+  heroMeta: { fontSize: 13, lineHeight: 18, opacity: 0.82 },
+  heroTrack: {
+    height: 8,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.18)',
   },
-  summaryLabel: { fontSize: 14, fontWeight: '700' },
-  summaryPercent: { fontSize: 40, fontWeight: '800' },
-  subjectHeaderText: { flex: 1, gap: 3 },
-  zoneBadge: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
-  decision: { fontWeight: '700', lineHeight: 21 },
-  whatIfButton: {
+  heroFill: { height: '100%', borderRadius: radii.pill },
+  heroFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    flexWrap: 'wrap',
+  },
+  dateCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
     paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    alignItems: 'center',
-  },
-  eventBanner: { padding: 16, borderWidth: 1, borderRadius: 20, gap: 6 },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   dateButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 999,
+    width: 44,
+    height: 44,
+    borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dateText: { fontSize: 17, fontWeight: '700' },
-  allPresentButton: {
-    paddingVertical: 14,
-    borderRadius: 999,
-    alignItems: 'center',
+  dateTextWrap: { flex: 1, alignItems: 'center', gap: 6 },
+  dateTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  dateText: { fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  lectureCard: { gap: spacing.lg },
+  timelineRow: { flexDirection: 'row', gap: spacing.lg },
+  timeRail: { width: 74, alignItems: 'flex-start', gap: 4 },
+  timeStart: { fontSize: 14, fontWeight: '800' },
+  timeEnd: { fontSize: 12.5 },
+  railLine: { width: 4, flex: 1, minHeight: 14, borderRadius: radii.pill, marginLeft: 2 },
+  lectureHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  rowTitle: { fontSize: 16, lineHeight: 21, fontWeight: '800' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  segmented: {
+    flexDirection: 'row',
+    borderRadius: radii.pill,
+    padding: 4,
+    gap: 4,
   },
-  emptyCard: { padding: 20, borderWidth: 1, borderRadius: 24, gap: 6 },
-  emptyTitle: { fontSize: 20, fontWeight: '700' },
-  card: { padding: 18, borderWidth: 1, borderRadius: 24, gap: 12 },
-  subject: { fontSize: 18, fontWeight: '700' },
-  statusRow: { flexDirection: 'row', gap: 8 },
-  statusButton: {
+  segment: {
     flex: 1,
-    paddingVertical: 11,
-    borderRadius: 999,
+    minHeight: 44,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 6,
   },
+  segmentLabel: { fontSize: 13.5, fontWeight: '800' },
+  subjectCard: { gap: spacing.md },
+  subjectHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  subjectFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    flexWrap: 'wrap',
+  },
+  decision: { fontWeight: '700', lineHeight: 21 },
 });

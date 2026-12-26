@@ -57,6 +57,10 @@ MarkMe is under active development. The current build includes:
   (30/45/50/60/90/120 min) for new manual lectures and imported times with a
   missing end. Changing defaults never rewrites existing subjects' targets
   or existing lectures
+- Vitap-mate-inspired Material 3 Expressive UI: neutral grey tonal
+  surfaces, Graphite primary, indigo selected/live accent, semantic
+  success/warning/danger/lab tones, soft large-radius cards, pill controls,
+  icon-led rows, and a floating rounded bottom navigation bar
 - System / Light / Dark appearance modes
 - Pure black OLED option for dark theme
 - Graphite, Indigo, Ocean, and Violet colour palettes
@@ -158,7 +162,7 @@ npm run test:backup
 ```text
 src/
   app/        Expo Router screens
-  components/ Shared UI and native tabs
+  components/ Shared design system (ui.tsx) and floating tab bar
   db/         SQLite setup and repository functions
   domain/     Canonical timetable types and attendance logic
   importer/   Excel/CSV + text-PDF import engine

@@ -3,14 +3,30 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  AppIcon,
+  Callout,
+  Card,
+  Chip,
+  EmptyState,
+  IconBadge,
+  PillButton,
+  ProgressBar,
+  ProgressRing,
+  Screen,
+  ScreenHeader,
+  SectionTitle,
+  spacing,
+  toneColors,
+  type IconName,
+  type Tone,
+} from '@/components/ui';
 import {
   getSubjectAttendanceCounts,
   getTimetable,
@@ -118,287 +134,298 @@ export default function WhatIfScreen() {
       ? projected.percentage - current.percentage
       : null;
 
-  function zoneColors(zone: AttendanceZone) {
-    if (zone === 'safe') {
-      return { backgroundColor: colors.successSubtle, color: colors.onSuccessSubtle };
-    }
-    if (zone === 'danger') {
-      return { backgroundColor: colors.dangerSubtle, color: colors.onDangerSubtle };
-    }
-    if (zone === 'careful') {
-      return { backgroundColor: colors.warningSubtle, color: colors.onWarningSubtle };
-    }
-    return { backgroundColor: colors.surfaceContainer, color: colors.textSecondary };
+  function zoneTone(zone: AttendanceZone): Tone {
+    if (zone === 'safe') return 'success';
+    if (zone === 'danger') return 'danger';
+    if (zone === 'careful') return 'warning';
+    return 'neutral';
+  }
+
+  function zoneIcon(zone: AttendanceZone): IconName {
+    if (zone === 'safe') return 'success';
+    if (zone === 'danger') return 'absent';
+    if (zone === 'careful') return 'warning';
+    return 'pending';
   }
 
   function stepper(
     label: string,
+    subtitle: string,
+    icon: IconName,
+    tone: Tone,
     valueText: string,
     setValueText: (value: string) => void,
-    accent: { backgroundColor: string; color: string },
   ) {
     const value = clampCount(valueText);
+    const toneValue = toneColors(colors, tone);
     return (
-      <View
-        style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{label}</Text>
+      <Card>
+        <View style={styles.cardHeader}>
+          <IconBadge icon={icon} tone={tone} />
+          <View style={styles.flexText}>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{label}</Text>
+            <Text style={[styles.caption, { color: colors.textSecondary }]}>{subtitle}</Text>
+          </View>
+          <Chip label={`${value}`} tone={tone} selected />
+        </View>
         <View style={styles.stepperRow}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Decrease ${label}`}
             onPress={() => setValueText(String(Math.max(0, value - 1)))}
-            style={[styles.stepButton, { backgroundColor: colors.surfaceContainer }]}>
-            <Text style={[styles.stepButtonText, { color: colors.textPrimary }]}>−</Text>
+            style={({ pressed }) => [
+              styles.stepButton,
+              {
+                backgroundColor: colors.surfaceContainer,
+                opacity: pressed ? 0.75 : 1,
+                transform: [{ scale: pressed ? 0.96 : 1 }],
+              },
+            ]}>
+            <AppIcon name="remove" size={24} />
           </Pressable>
           <TextInput
+            accessibilityLabel={label}
             value={valueText}
             onChangeText={(text) => setValueText(text.replace(/[^0-9]/g, '').slice(0, 3))}
             keyboardType="numeric"
             style={[
               styles.countInput,
               {
-                backgroundColor: accent.backgroundColor,
-                borderColor: colors.border,
-                color: accent.color,
+                backgroundColor: toneValue.subtle,
+                borderColor: toneValue.base,
+                color: toneValue.onSubtle,
               },
             ]}
           />
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Increase ${label}`}
             onPress={() => setValueText(String(Math.min(200, value + 1)))}
-            style={[styles.stepButton, { backgroundColor: colors.surfaceContainer }]}>
-            <Text style={[styles.stepButtonText, { color: colors.textPrimary }]}>+</Text>
+            style={({ pressed }) => [
+              styles.stepButton,
+              {
+                backgroundColor: colors.surfaceContainer,
+                opacity: pressed ? 0.75 : 1,
+                transform: [{ scale: pressed ? 0.96 : 1 }],
+              },
+            ]}>
+            <AppIcon name="add" size={24} />
           </Pressable>
         </View>
         <View style={styles.chipRow}>
           {[0, 1, 3, 5, 10].map((preset) => (
-            <Pressable
+            <Chip
               key={preset}
+              label={`${preset}`}
+              tone={tone}
+              selected={value === preset}
               onPress={() => setValueText(String(preset))}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor:
-                    value === preset ? colors.accentSubtle : colors.surfaceContainer,
-                },
-              ]}>
-              <Text
-                style={{
-                  color: value === preset ? colors.onAccentSubtle : colors.textPrimary,
-                  fontWeight: '700',
-                }}>
-                {preset}
-              </Text>
-            </Pressable>
+            />
           ))}
         </View>
-      </View>
+      </Card>
     );
   }
 
   if (!timetable) {
     return (
-      <SafeAreaView style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
-      </SafeAreaView>
+      <Screen scroll={false}>
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      </Screen>
     );
   }
 
-  const projectedZone = zoneColors(projected.zone);
+  const projectedTone = zoneTone(projected.zone);
+  const currentTone = zoneTone(current.zone);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.title, { color: colors.textPrimary }]}>What-if simulator</Text>
-        <Text style={{ color: colors.textSecondary }}>
-          Bunk ya attend karne se pehle projected attendance check karo. Ye simulation kuch
-          save nahi karta.
-        </Text>
+    <Screen keyboard>
+      <ScreenHeader
+        eyebrow="Attendance simulator"
+        title="What-if simulator"
+        subtitle="Bunk ya attend karne se pehle projected attendance check karo. Ye simulation kuch save nahi karta."
+      />
 
-        {timetable.subjects.length === 0 ? (
-          <View
-            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-              Timetable pehle add karo
-            </Text>
-            <Text style={{ color: colors.textSecondary }}>
-              Excel/CSV import, manual builder ya demo timetable se start karo.
-            </Text>
-            <Pressable
-              onPress={() => router.replace('/')}
-              style={[styles.primaryButton, { backgroundColor: colors.primary }]}>
-              <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Go to Home</Text>
-            </Pressable>
+      {timetable.subjects.length === 0 ? (
+        <EmptyState
+          icon="calculator"
+          title="Timetable pehle add karo"
+          message="Excel/CSV import, manual builder ya demo timetable se start karo."
+          actionLabel="Go to Home"
+          onAction={() => router.replace('/')}
+        />
+      ) : (
+        <>
+          <SectionTitle
+            title="Kis ke liye simulate karein?"
+            subtitle={
+              selectedSubject
+                ? `${selectedSubject.name} • Target ${selectedSubject.targetPercent}%`
+                : `Overall • Target ${defaultTargetPercent}%`
+            }
+          />
+          <View style={styles.chipRow}>
+            {[
+              { id: 'overall', label: 'Overall' },
+              ...timetable.subjects.map((subject) => ({
+                id: subject.id,
+                label: subject.code || subject.name,
+              })),
+            ].map((option) => (
+              <Chip
+                key={option.id}
+                label={option.label}
+                icon={option.id === 'overall' ? 'insights' : 'book'}
+                selected={selectedSubjectId === option.id}
+                onPress={() => setSelectedSubjectId(option.id)}
+              />
+            ))}
           </View>
-        ) : (
-          <>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              Kis ke liye simulate karein?
-            </Text>
-            <View style={styles.chipRow}>
-              {[
-                { id: 'overall', label: 'Overall' },
-                ...timetable.subjects.map((subject) => ({
-                  id: subject.id,
-                  label: subject.code || subject.name,
-                })),
-              ].map((option) => {
-                const selected = selectedSubjectId === option.id;
-                return (
-                  <Pressable
-                    key={option.id}
-                    onPress={() => setSelectedSubjectId(option.id)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: selected
-                          ? colors.accentSubtle
-                          : colors.surfaceContainer,
-                      },
-                    ]}>
-                    <Text
-                      style={{
-                        color: selected ? colors.onAccentSubtle : colors.textPrimary,
-                        fontWeight: '800',
-                      }}>
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {selectedSubject ? (
-              <Text style={{ color: colors.textSecondary }}>
-                {selectedSubject.name} • Target {selectedSubject.targetPercent}%
-              </Text>
-            ) : (
-              <Text style={{ color: colors.textSecondary }}>
-                Overall • Target {defaultTargetPercent}%
-              </Text>
-            )}
 
-            <View
-              style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Current</Text>
-              <Text style={[styles.currentPercent, { color: colors.textPrimary }]}>
-                {formatPercent(current.percentage)}
-              </Text>
-              <Text style={{ color: colors.textSecondary }}>
-                {current.present} present • {current.absent} absent • {zoneLabels[current.zone]}
-              </Text>
-            </View>
-
-            {stepper('Kitne lectures bunk karoge?', bunkText, setBunkText, {
-              backgroundColor: colors.dangerSubtle,
-              color: colors.onDangerSubtle,
-            })}
-            {stepper('Kitne lectures attend karoge?', attendText, setAttendText, {
-              backgroundColor: colors.successSubtle,
-              color: colors.onSuccessSubtle,
-            })}
-
-            <View
-              style={[
-                styles.resultCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}>
-              <View style={styles.resultHeader}>
-                <View>
-                  <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>
-                    Projected attendance
-                  </Text>
-                  <Text style={[styles.projectedPercent, { color: colors.textPrimary }]}>
-                    {formatPercent(projected.percentage)}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.zoneBadge,
-                    { backgroundColor: projectedZone.backgroundColor },
-                  ]}>
-                  <Text style={{ color: projectedZone.color, fontWeight: '800' }}>
-                    {zoneLabels[projected.zone]}
-                  </Text>
+          <Card style={{ backgroundColor: colors.primaryContainer, borderColor: 'transparent' }}>
+            <View style={styles.heroRow}>
+              <View style={styles.heroText}>
+                <Text style={[styles.heroLabel, { color: colors.onPrimaryContainer }]}>
+                  CURRENT
+                </Text>
+                <Text style={[styles.currentPercent, { color: colors.onPrimaryContainer }]}>
+                  {formatPercent(current.percentage)}
+                </Text>
+                <Text style={[styles.heroMeta, { color: colors.onPrimaryContainer }]}>
+                  {current.present} present • {current.absent} absent
+                </Text>
+                <View style={styles.heroChips}>
+                  <Chip
+                    label={zoneLabels[current.zone]}
+                    icon={zoneIcon(current.zone)}
+                    tone={currentTone}
+                    selected
+                  />
                 </View>
               </View>
-              <Text style={{ color: colors.textSecondary }}>
-                {projected.present} present • {projected.absent} absent
-                {delta !== null
-                  ? ` • ${delta >= 0 ? '+' : ''}${delta.toFixed(1)}% change`
-                  : ''}
-              </Text>
-              <Text style={[styles.decision, { color: colors.textPrimary }]}>
-                {decisionText(projected)}
-              </Text>
+
+              <AppIcon name="chevron" size={24} color={colors.onPrimaryContainer} />
+
+              <View style={styles.projectedWrap}>
+                <ProgressRing
+                  value={projected.percentage}
+                  label="projected"
+                  tone={projectedTone === 'neutral' ? 'accent' : projectedTone}
+                  size={116}
+                  dark
+                />
+                <Chip
+                  label={zoneLabels[projected.zone]}
+                  icon={zoneIcon(projected.zone)}
+                  tone={projectedTone}
+                  selected
+                />
+              </View>
             </View>
 
-            <Pressable
-              onPress={() => {
-                setBunkText('1');
-                setAttendText('0');
-              }}
-              style={[styles.secondaryButton, { backgroundColor: colors.surfaceContainer }]}>
-              <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>
-                Reset simulation
-              </Text>
-            </Pressable>
-          </>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+            <View style={styles.heroFooter}>
+              <View style={styles.flexText}>
+                <Text style={[styles.heroLabel, { color: colors.onPrimaryContainer }]}>
+                  PROJECTED ATTENDANCE
+                </Text>
+                <Text style={[styles.heroMeta, { color: colors.onPrimaryContainer }]}>
+                  {projected.present} present • {projected.absent} absent • Target{' '}
+                  {targetPercent}%
+                </Text>
+              </View>
+              {delta !== null ? (
+                <Chip
+                  label={`${delta >= 0 ? '+' : ''}${delta.toFixed(1)}% change`}
+                  icon="insights"
+                  tone={delta >= 0 ? 'success' : 'danger'}
+                  selected
+                />
+              ) : null}
+            </View>
+            <ProgressBar
+              value={projected.percentage}
+              tone={projectedTone === 'neutral' ? 'accent' : projectedTone}
+              height={9}
+            />
+          </Card>
+
+          {stepper(
+            'Kitne lectures bunk karoge?',
+            'Absent add hoga simulation me',
+            'absent',
+            'danger',
+            bunkText,
+            setBunkText,
+          )}
+          {stepper(
+            'Kitne lectures attend karoge?',
+            'Present add hoga simulation me',
+            'success',
+            'success',
+            attendText,
+            setAttendText,
+          )}
+
+          <Callout
+            icon={zoneIcon(projected.zone)}
+            tone={projectedTone}
+            title={`${formatPercent(projected.percentage)} projected • ${zoneLabels[projected.zone]}`}
+            message={decisionText(projected)}
+          />
+
+          <PillButton
+            label="Reset simulation"
+            icon="tune"
+            variant="tonal"
+            onPress={() => {
+              setBunkText('1');
+              setAttendText('0');
+            }}
+          />
+        </>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  container: { padding: 24, paddingBottom: 120, gap: 16 },
-  title: { fontSize: 34, fontWeight: '800' },
-  sectionTitle: { fontSize: 20, fontWeight: '800' },
-  card: { padding: 18, borderWidth: 1, borderRadius: 24, gap: 12 },
-  resultCard: { padding: 20, borderWidth: 1, borderRadius: 28, gap: 10 },
-  cardTitle: { fontSize: 18, fontWeight: '800' },
-  cardLabel: { fontSize: 14, fontWeight: '800' },
-  currentPercent: { fontSize: 36, fontWeight: '800' },
-  projectedPercent: { fontSize: 48, fontWeight: '800' },
-  resultHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  zoneBadge: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
-  decision: { fontWeight: '700', lineHeight: 21 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999 },
+  flexText: { flex: 1, gap: 3, minWidth: 0 },
+  caption: { fontSize: 12.5, lineHeight: 17 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  cardTitle: { fontSize: 17, lineHeight: 22, fontWeight: '800' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  heroText: { flex: 1, gap: 4, minWidth: 0 },
+  heroLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 1.1, opacity: 0.78 },
+  currentPercent: { fontSize: 42, lineHeight: 46, fontWeight: '800', letterSpacing: -1 },
+  heroMeta: { fontSize: 13, lineHeight: 18, opacity: 0.84 },
+  heroChips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
+  projectedWrap: { alignItems: 'center', gap: spacing.sm },
+  heroFooter: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   stepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 14,
+    gap: spacing.md,
   },
   stepButton: {
-    width: 52,
-    height: 52,
+    width: 54,
+    height: 54,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepButtonText: { fontSize: 28, fontWeight: '800' },
   countInput: {
     flex: 1,
+    minHeight: 58,
     borderWidth: 1,
     borderRadius: 18,
-    paddingVertical: 12,
+    paddingVertical: 10,
     textAlign: 'center',
     fontSize: 28,
     fontWeight: '800',
-  },
-  primaryButton: {
-    paddingVertical: 14,
-    borderRadius: 999,
-    alignItems: 'center',
-  },
-  secondaryButton: {
-    paddingVertical: 14,
-    borderRadius: 999,
-    alignItems: 'center',
   },
 });

@@ -4,14 +4,30 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  AppIcon,
+  Callout,
+  Card,
+  Chip,
+  EmptyState,
+  IconBadge,
+  InputField,
+  ListRow,
+  PillButton,
+  Screen,
+  ScreenHeader,
+  SectionTitle,
+  radii,
+  spacing,
+  toneColors,
+  type IconName,
+  type Tone,
+} from '@/components/ui';
 import {
   deleteCalendarEvent,
   getCalendarEvents,
@@ -48,6 +64,20 @@ const typeLabels: Record<CalendarEventType, string> = {
   custom: 'Custom',
 };
 
+const typeTones: Record<CalendarEventType, Tone> = {
+  holiday: 'success',
+  exam: 'danger',
+  'study-leave': 'warning',
+  custom: 'accent',
+};
+
+const typeIcons: Record<CalendarEventType, IconName> = {
+  holiday: 'success',
+  exam: 'book',
+  'study-leave': 'clock',
+  custom: 'event',
+};
+
 interface EventDraft {
   id: string | null;
   title: string;
@@ -70,6 +100,15 @@ function prettyDate(dateKey: string): string {
     month: 'short',
     year: 'numeric',
   });
+}
+
+function dateBadgeParts(dateKey: string): { day: string; month: string } {
+  const date = dateFromKey(dateKey);
+  if (!date) return { day: dateKey.slice(8, 10), month: '' };
+  return {
+    day: String(date.getDate()),
+    month: date.toLocaleDateString('en-IN', { month: 'short' }),
+  };
 }
 
 export default function CalendarScreen() {
@@ -234,33 +273,17 @@ export default function CalendarScreen() {
     ]);
   }
 
-  function typeColors(type: CalendarEventType) {
-    if (type === 'holiday') {
-      return { backgroundColor: colors.successSubtle, color: colors.onSuccessSubtle, dot: colors.success };
-    }
-    if (type === 'exam') {
-      return { backgroundColor: colors.dangerSubtle, color: colors.onDangerSubtle, dot: colors.danger };
-    }
-    if (type === 'study-leave') {
-      return { backgroundColor: colors.warningSubtle, color: colors.onWarningSubtle, dot: colors.warning };
-    }
-    return { backgroundColor: colors.accentSubtle, color: colors.onAccentSubtle, dot: colors.accent };
-  }
-
-  const inputStyle = [
-    styles.input,
-    {
-      backgroundColor: colors.surfaceLow,
-      borderColor: colors.border,
-      color: colors.textPrimary,
-    },
-  ];
-
   if (!events || !timetable) {
     return (
-      <SafeAreaView style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
-      </SafeAreaView>
+      <Screen scroll={false}>
+        <View style={styles.loading}>
+          <IconBadge icon="calendar" tone="accent" size={64} />
+          <ActivityIndicator color={colors.accent} />
+          <Text style={[styles.caption, { color: colors.textSecondary }]}>
+            Calendar load ho raha hai…
+          </Text>
+        </View>
+      </Screen>
     );
   }
 
@@ -270,63 +293,121 @@ export default function CalendarScreen() {
   });
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Calendar</Text>
-        <Text style={{ color: colors.textSecondary }}>
-          Holidays aur study leave attendance percentage se excluded rahenge; purane records
-          delete nahi honge.
-        </Text>
+    <Screen keyboard>
+      <ScreenHeader
+        eyebrow="Holidays • Exams • Leave"
+        title="Calendar"
+        subtitle="Holidays, exams aur study leave — attendance ke saath synced."
+        action={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add event"
+            onPress={startAdd}
+            style={({ pressed }) => [
+              styles.addButton,
+              {
+                backgroundColor: colors.primary,
+                opacity: pressed ? 0.78 : 1,
+                transform: [{ scale: pressed ? 0.96 : 1 }],
+              },
+            ]}>
+            <AppIcon name="add" size={22} color={colors.onPrimary} />
+          </Pressable>
+        }
+      />
 
-        <View
-          style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.monthHeader}>
-            <Pressable
-              onPress={() => changeMonth(-1)}
-              style={[styles.navButton, { backgroundColor: colors.surfaceContainer }]}>
-              <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>‹</Text>
-            </Pressable>
+      <Callout
+        icon="info"
+        tone="accent"
+        title="No-class days attendance se bahar"
+        message="Holidays aur study leave attendance percentage se excluded rahenge; purane records delete nahi honge."
+      />
+
+      {/* Month */}
+      <Card>
+        <View style={styles.monthHeader}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Previous month"
+            onPress={() => changeMonth(-1)}
+            style={({ pressed }) => [
+              styles.navButton,
+              { backgroundColor: colors.surfaceContainer, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <AppIcon name="back" size={19} />
+          </Pressable>
+          <View style={styles.monthTitleWrap}>
             <Text style={[styles.monthLabel, { color: colors.textPrimary }]}>{monthLabel}</Text>
-            <Pressable
-              onPress={() => changeMonth(1)}
-              style={[styles.navButton, { backgroundColor: colors.surfaceContainer }]}>
-              <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>›</Text>
-            </Pressable>
+            <Text style={[styles.caption, { color: colors.textSecondary }]}>
+              Date tap karo, us din ka plan dekho
+            </Text>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Next month"
+            onPress={() => changeMonth(1)}
+            style={({ pressed }) => [
+              styles.navButton,
+              { backgroundColor: colors.surfaceContainer, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <AppIcon name="chevron" size={19} />
+          </Pressable>
+        </View>
 
-          <View style={styles.weekRow}>
-            {DAY_SHORT.map((dayName) => (
-              <Text
-                key={dayName}
-                style={[styles.weekLabel, { color: colors.textSecondary }]}>
-                {dayName}
-              </Text>
-            ))}
-          </View>
+        <View style={styles.weekRow}>
+          {DAY_SHORT.map((dayName) => (
+            <Text key={dayName} style={[styles.weekLabel, { color: colors.textSecondary }]}>
+              {dayName}
+            </Text>
+          ))}
+        </View>
 
-          <View style={styles.grid}>
-            {monthCells.map((dateKey, index) => {
-              if (!dateKey) return <View key={`blank-${index}`} style={styles.dayCell} />;
-              const dayEvents = events.filter((event) => eventCoversDate(event, dateKey));
-              const selected = dateKey === selectedDate;
-              const isToday = dateKey === todayKey;
-              return (
-                <Pressable
-                  key={dateKey}
-                  onPress={() => setSelectedDate(dateKey)}
+        <View style={styles.grid}>
+          {monthCells.map((dateKey, index) => {
+            if (!dateKey) return <View key={`blank-${index}`} style={styles.dayCell} />;
+            const dayEvents = events.filter((event) => eventCoversDate(event, dateKey));
+            const selected = dateKey === selectedDate;
+            const isToday = dateKey === todayKey;
+            const dayOfWeek = dateFromKey(dateKey)?.getDay();
+            const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+            return (
+              <Pressable
+                key={dateKey}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                accessibilityLabel={prettyDate(dateKey)}
+                onPress={() => setSelectedDate(dateKey)}
+                style={({ pressed }) => [
+                  styles.dayCell,
+                  { opacity: pressed ? 0.72 : 1 },
+                ]}>
+                <View
                   style={[
-                    styles.dayCell,
-                    styles.dayButton,
+                    styles.dayInner,
                     {
-                      backgroundColor: selected ? colors.accentSubtle : 'transparent',
+                      backgroundColor: selected
+                        ? colors.primaryContainer
+                        : isToday
+                          ? colors.accentSubtle
+                          : 'transparent',
                       borderColor: isToday ? colors.accent : 'transparent',
+                      borderWidth: isToday ? 2 : 0,
                     },
                   ]}>
                   <Text
-                    style={{
-                      color: selected ? colors.onAccentSubtle : colors.textPrimary,
-                      fontWeight: selected || isToday ? '800' : '600',
-                    }}>
+                    style={[
+                      styles.dayNumber,
+                      {
+                        color: selected
+                          ? colors.onPrimaryContainer
+                          : isToday
+                            ? colors.onAccentSubtle
+                            : isWeekend
+                              ? colors.textSecondary
+                              : colors.textPrimary,
+                        fontWeight: selected || isToday ? '800' : '600',
+                      },
+                    ]}>
                     {Number(dateKey.slice(8, 10))}
                   </Text>
                   <View style={styles.dotRow}>
@@ -335,308 +416,535 @@ export default function CalendarScreen() {
                         key={event.id}
                         style={[
                           styles.dot,
-                          { backgroundColor: typeColors(event.type).dot },
+                          {
+                            backgroundColor: selected
+                              ? colors.onPrimaryContainer
+                              : toneColors(colors, typeTones[event.type]).base,
+                          },
                         ]}
                       />
                     ))}
                   </View>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Pressable
-            onPress={() => {
-              const now = new Date();
-              setCursor({ year: now.getFullYear(), month: now.getMonth() });
-              setSelectedDate(todayKey);
-            }}
-            style={[styles.todayButton, { backgroundColor: colors.surfaceContainer }]}>
-            <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>Go to today</Text>
-          </Pressable>
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
 
-        <View
-          style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-            {prettyDate(selectedDate)}
-          </Text>
-          <Text style={{ color: colors.textSecondary }}>
-            {selectedLectures.length} lecture{selectedLectures.length === 1 ? '' : 's'} in
-            timetable
-            {selectedNoClass ? ' • Holiday / study leave: no-class day' : ''}
-          </Text>
-          {selectedLectures.map((slot) => (
-            <Text key={slot.id} style={{ color: colors.textSecondary }}>
-              • {subjectById.get(slot.subjectId)?.name ?? 'Unknown subject'} •{' '}
-              {formatTime(slot.startMinute)} – {formatTime(slot.endMinute)} • {slot.room}
-            </Text>
+        <View style={styles.legendRow}>
+          {EVENT_TYPES.map((type) => (
+            <Chip
+              key={type.value}
+              label={type.label}
+              icon={typeIcons[type.value]}
+              tone={typeTones[type.value]}
+              selected
+            />
           ))}
+        </View>
 
-          {selectedEvents.length === 0 ? (
-            <Text style={{ color: colors.textSecondary }}>Is din koi calendar event nahi hai.</Text>
-          ) : (
-            selectedEvents.map((event) => {
-              const badge = typeColors(event.type);
+        <PillButton
+          label="Go to today"
+          icon="today"
+          variant="tonal"
+          onPress={() => {
+            const now = new Date();
+            setCursor({ year: now.getFullYear(), month: now.getMonth() });
+            setSelectedDate(todayKey);
+          }}
+        />
+      </Card>
+
+      {/* Selected date */}
+      <Card>
+        <View style={styles.cardHeaderRow}>
+          <IconBadge
+            icon={selectedNoClass ? 'success' : 'calendar'}
+            tone={selectedNoClass ? 'success' : 'accent'}
+            size={52}
+          />
+          <View style={styles.headerText}>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+              {prettyDate(selectedDate)}
+            </Text>
+            <Text style={[styles.caption, { color: colors.textSecondary }]}>
+              {selectedLectures.length} lecture{selectedLectures.length === 1 ? '' : 's'} in
+              timetable
+              {selectedNoClass ? ' • Holiday / study leave: no-class day' : ''}
+            </Text>
+          </View>
+          {selectedDate === todayKey ? <Chip label="Today" tone="accent" selected /> : null}
+        </View>
+
+        {selectedNoClass ? (
+          <Callout
+            icon="success"
+            tone="success"
+            title="No-class day"
+            message="Is din ke lectures attendance percentage me count nahi honge."
+          />
+        ) : null}
+
+        {selectedLectures.length === 0 ? (
+          <View style={[styles.insetRow, { backgroundColor: colors.surfaceLow }]}>
+            <IconBadge icon="clock" tone="neutral" size={42} />
+            <View style={styles.headerText}>
+              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+                Koi lecture nahi
+              </Text>
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                Is din timetable me koi lecture scheduled nahi hai.
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View>
+            {selectedLectures.map((slot, index) => {
+              const subject = subjectById.get(slot.subjectId);
+              const isLab = subject?.kind === 'lab';
+              const tone: Tone = isLab ? 'lab' : 'accent';
+              const toneValue = toneColors(colors, tone);
+              const isLast = index === selectedLectures.length - 1;
               return (
-                <View
-                  key={event.id}
-                  style={[
-                    styles.eventCard,
-                    { backgroundColor: colors.surfaceLow, borderColor: colors.border },
-                  ]}>
-                  <View style={styles.eventHeader}>
-                    <Text style={[styles.eventTitle, { color: colors.textPrimary }]}>
-                      {event.title}
+                <View key={slot.id} style={styles.timelineRow}>
+                  <View style={styles.timelineTime}>
+                    <Text style={[styles.timeStart, { color: colors.textPrimary }]}>
+                      {formatTime(slot.startMinute)}
                     </Text>
-                    <View style={[styles.badge, { backgroundColor: badge.backgroundColor }]}>
-                      <Text style={{ color: badge.color, fontWeight: '800' }}>
-                        {typeLabels[event.type]}
-                      </Text>
-                    </View>
+                    <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                      {formatTime(slot.endMinute)}
+                    </Text>
                   </View>
-                  <Text style={{ color: colors.textSecondary }}>
-                    {prettyDate(event.startDate)}
-                    {event.endDate !== event.startDate
-                      ? ` – ${prettyDate(event.endDate)}`
-                      : ''}
-                  </Text>
-                  {event.note ? (
-                    <Text style={{ color: colors.textSecondary }}>{event.note}</Text>
-                  ) : null}
-                  <View style={styles.eventActions}>
-                    <Pressable onPress={() => startEdit(event)}>
-                      <Text style={{ color: colors.accent, fontWeight: '800' }}>Edit</Text>
-                    </Pressable>
-                    <Pressable onPress={() => confirmDelete(event)}>
-                      <Text style={{ color: colors.danger, fontWeight: '800' }}>Delete</Text>
-                    </Pressable>
+                  <View style={styles.timelineRail}>
+                    <View
+                      style={[
+                        styles.timelineDot,
+                        { backgroundColor: toneValue.base, borderColor: toneValue.subtle },
+                      ]}
+                    />
+                    {!isLast ? (
+                      <View
+                        style={[styles.timelineLine, { backgroundColor: colors.surfaceHigh }]}
+                      />
+                    ) : null}
+                  </View>
+                  <View
+                    style={[
+                      styles.lectureCard,
+                      { backgroundColor: colors.surfaceLow },
+                      isLast && styles.lectureCardLast,
+                    ]}>
+                    <View style={styles.headerText}>
+                      <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+                        {subject?.name ?? 'Unknown subject'}
+                      </Text>
+                      <View style={styles.metaRow}>
+                        <AppIcon name="room" size={14} color={colors.textSecondary} />
+                        <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                          {slot.room}
+                        </Text>
+                        <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                          • {formatTime(slot.startMinute)} – {formatTime(slot.endMinute)}
+                        </Text>
+                      </View>
+                    </View>
+                    <Chip
+                      label={
+                        subject?.kind === 'lab'
+                          ? 'Lab'
+                          : subject?.kind === 'project'
+                            ? 'Project'
+                            : subject?.kind === 'other'
+                              ? 'Other'
+                              : 'Theory'
+                      }
+                      icon={isLab ? 'lab' : 'book'}
+                      tone={tone}
+                      selected
+                    />
                   </View>
                 </View>
               );
-            })
-          )}
+            })}
+          </View>
+        )}
 
-          {!draft ? (
-            <Pressable
-              onPress={startAdd}
-              style={[styles.primaryButton, { backgroundColor: colors.primary }]}>
-              <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>
-                + Add event on this date
+        {selectedEvents.length === 0 ? (
+          <View style={[styles.insetRow, { backgroundColor: colors.surfaceLow }]}>
+            <IconBadge icon="event" tone="neutral" size={42} />
+            <View style={styles.headerText}>
+              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+                Koi event nahi
               </Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        {draft ? (
-          <View
-            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-              {draft.id ? 'Edit event' : 'Add event'}
-            </Text>
-            <TextInput
-              value={draft.title}
-              onChangeText={(title) => setDraft({ ...draft, title })}
-              placeholder="Title, jaise Diwali holiday / CAT-1"
-              placeholderTextColor={colors.textSecondary}
-              style={inputStyle}
-            />
-            <View style={styles.chipRow}>
-              {EVENT_TYPES.map((type) => {
-                const selected = draft.type === type.value;
-                return (
-                  <Pressable
-                    key={type.value}
-                    onPress={() => setDraft({ ...draft, type: type.value })}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: selected
-                          ? colors.accentSubtle
-                          : colors.surfaceContainer,
-                      },
-                    ]}>
-                    <Text
-                      style={{
-                        color: selected ? colors.onAccentSubtle : colors.textPrimary,
-                        fontWeight: '800',
-                      }}>
-                      {type.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <View style={styles.row}>
-              <TextInput
-                value={draft.startDate}
-                onChangeText={(startDate) => setDraft({ ...draft, startDate })}
-                placeholder="Start YYYY-MM-DD"
-                placeholderTextColor={colors.textSecondary}
-                style={[inputStyle, styles.flexInput]}
-              />
-              <TextInput
-                value={draft.endDate}
-                onChangeText={(endDate) => setDraft({ ...draft, endDate })}
-                placeholder="End YYYY-MM-DD"
-                placeholderTextColor={colors.textSecondary}
-                style={[inputStyle, styles.flexInput]}
-              />
-            </View>
-            <TextInput
-              value={draft.note}
-              onChangeText={(note) => setDraft({ ...draft, note })}
-              placeholder="Note (optional)"
-              placeholderTextColor={colors.textSecondary}
-              multiline
-              style={inputStyle}
-            />
-            <Text style={{ color: colors.textSecondary }}>
-              Holiday / study leave wale din attendance percentage me count nahi honge.
-            </Text>
-            <View style={styles.actionRow}>
-              <Pressable
-                disabled={saving}
-                onPress={() => setDraft(null)}
-                style={[styles.cancelButton, { backgroundColor: colors.surfaceContainer }]}>
-                <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                disabled={saving}
-                onPress={saveDraft}
-                style={[
-                  styles.saveButton,
-                  { backgroundColor: colors.primary, opacity: saving ? 0.7 : 1 },
-                ]}>
-                {saving ? (
-                  <ActivityIndicator color={colors.onPrimary} />
-                ) : (
-                  <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save event</Text>
-                )}
-              </Pressable>
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                Is din koi calendar event nahi hai.
+              </Text>
             </View>
           </View>
-        ) : null}
-
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Upcoming</Text>
-        {upcomingEvents.length === 0 ? (
-          <Text style={{ color: colors.textSecondary }}>
-            Koi upcoming holiday, exam ya event add nahi hai.
-          </Text>
         ) : (
-          upcomingEvents.map((event) => {
-            const badge = typeColors(event.type);
+          selectedEvents.map((event) => {
+            const tone = typeTones[event.type];
+            const toneValue = toneColors(colors, tone);
+            const badge = dateBadgeParts(event.startDate);
             return (
-              <Pressable
+              <View
                 key={event.id}
+                style={[styles.eventCard, { backgroundColor: colors.surfaceLow }]}>
+                <View style={styles.eventTopRow}>
+                  <View
+                    style={[styles.dateBadge, { backgroundColor: toneValue.subtle }]}>
+                    <Text style={[styles.dateBadgeDay, { color: toneValue.onSubtle }]}>
+                      {badge.day}
+                    </Text>
+                    <Text style={[styles.dateBadgeMonth, { color: toneValue.onSubtle }]}>
+                      {badge.month}
+                    </Text>
+                  </View>
+                  <View style={styles.headerText}>
+                    <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+                      {event.title}
+                    </Text>
+                    <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                      {prettyDate(event.startDate)}
+                      {event.endDate !== event.startDate
+                        ? ` – ${prettyDate(event.endDate)}`
+                        : ''}
+                    </Text>
+                    {event.note ? (
+                      <Text style={[styles.body, { color: colors.textSecondary }]}>
+                        {event.note}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Chip
+                    label={typeLabels[event.type]}
+                    icon={typeIcons[event.type]}
+                    tone={tone}
+                    selected
+                  />
+                </View>
+                <View style={styles.eventActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => startEdit(event)}
+                    style={({ pressed }) => [
+                      styles.smallAction,
+                      {
+                        backgroundColor: colors.surfaceContainer,
+                        opacity: pressed ? 0.72 : 1,
+                      },
+                    ]}>
+                    <AppIcon name="manual" size={15} color={colors.textPrimary} />
+                    <Text style={[styles.smallActionLabel, { color: colors.textPrimary }]}>
+                      Edit
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => confirmDelete(event)}
+                    style={({ pressed }) => [
+                      styles.smallAction,
+                      {
+                        backgroundColor: colors.dangerSubtle,
+                        opacity: pressed ? 0.72 : 1,
+                      },
+                    ]}>
+                    <AppIcon name="trash" size={15} color={colors.onDangerSubtle} />
+                    <Text style={[styles.smallActionLabel, { color: colors.onDangerSubtle }]}>
+                      Delete
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })
+        )}
+
+        {!draft ? (
+          <PillButton label="Add event on this date" icon="add" onPress={startAdd} />
+        ) : null}
+      </Card>
+
+      {/* Add / edit form */}
+      {draft ? (
+        <Card tone="accent">
+          <View style={styles.cardHeaderRow}>
+            <IconBadge icon="manual" tone="accent" size={52} />
+            <View style={styles.headerText}>
+              <Text style={[styles.cardTitle, { color: colors.onAccentSubtle }]}>
+                {draft.id ? 'Edit event' : 'Add event'}
+              </Text>
+              <Text style={[styles.caption, { color: colors.onAccentSubtle }]}>
+                {draft.id
+                  ? 'Details update karke save karo.'
+                  : `${prettyDate(selectedDate)} se start hoga — dates badal sakte ho.`}
+              </Text>
+            </View>
+          </View>
+
+          <InputField
+            label="Title"
+            value={draft.title}
+            onChangeText={(title) => setDraft({ ...draft, title })}
+            placeholder="Title, jaise Diwali holiday / CAT-1"
+          />
+
+          <View style={styles.fieldGroup}>
+            <Text style={[styles.fieldLabel, { color: colors.onAccentSubtle }]}>Type</Text>
+            <View style={styles.chipRow}>
+              {EVENT_TYPES.map((type) => (
+                <Chip
+                  key={type.value}
+                  label={type.label}
+                  icon={typeIcons[type.value]}
+                  tone={typeTones[type.value]}
+                  selected={draft.type === type.value}
+                  onPress={() => setDraft({ ...draft, type: type.value })}
+                />
+              ))}
+            </View>
+          </View>
+
+          <View style={styles.dateRow}>
+            <InputField
+              label="Start date"
+              value={draft.startDate}
+              onChangeText={(startDate) => setDraft({ ...draft, startDate })}
+              placeholder="Start YYYY-MM-DD"
+            />
+            <InputField
+              label="End date"
+              value={draft.endDate}
+              onChangeText={(endDate) => setDraft({ ...draft, endDate })}
+              placeholder="End YYYY-MM-DD"
+            />
+          </View>
+
+          <InputField
+            label="Note"
+            value={draft.note}
+            onChangeText={(note) => setDraft({ ...draft, note })}
+            placeholder="Note (optional)"
+            multiline
+          />
+
+          <Callout
+            icon="info"
+            tone="warning"
+            title="Attendance par asar"
+            message="Holiday / study leave wale din attendance percentage me count nahi honge."
+          />
+
+          <View style={styles.actionRow}>
+            <PillButton
+              label="Cancel"
+              variant="tonal"
+              disabled={saving}
+              onPress={() => setDraft(null)}
+              style={styles.cancelAction}
+            />
+            <PillButton
+              label="Save event"
+              icon="check"
+              variant="accent"
+              disabled={saving}
+              loading={saving}
+              onPress={saveDraft}
+              style={styles.saveAction}
+            />
+          </View>
+        </Card>
+      ) : null}
+
+      {/* Upcoming */}
+      <SectionTitle
+        title="Upcoming"
+        subtitle="Aane wale holidays, exams aur events"
+        action={
+          upcomingEvents.length > 0 ? (
+            <Chip label={`${upcomingEvents.length}`} icon="event" tone="accent" selected />
+          ) : undefined
+        }
+      />
+      {upcomingEvents.length === 0 ? (
+        <EmptyState
+          icon="calendar"
+          tone="accent"
+          title="Nothing upcoming"
+          message="Koi upcoming holiday, exam ya event add nahi hai."
+          actionLabel="Add event"
+          onAction={startAdd}
+        />
+      ) : (
+        <View style={styles.upcomingList}>
+          {upcomingEvents.map((event) => {
+            const tone = typeTones[event.type];
+            const toneValue = toneColors(colors, tone);
+            const badge = dateBadgeParts(event.startDate);
+            return (
+              <ListRow
+                key={event.id}
+                icon={typeIcons[event.type]}
+                tone={tone}
+                title={event.title}
+                subtitle={`${typeLabels[event.type]} • ${prettyDate(event.startDate)}${
+                  event.endDate !== event.startDate ? ` – ${prettyDate(event.endDate)}` : ''
+                }`}
+                trailing={
+                  <View style={styles.trailingWrap}>
+                    <View style={[styles.dateBadgeSmall, { backgroundColor: toneValue.subtle }]}>
+                      <Text style={[styles.dateBadgeDaySmall, { color: toneValue.onSubtle }]}>
+                        {badge.day}
+                      </Text>
+                      <Text style={[styles.dateBadgeMonthSmall, { color: toneValue.onSubtle }]}>
+                        {badge.month}
+                      </Text>
+                    </View>
+                    <AppIcon name="chevron" size={20} color={colors.textSecondary} />
+                  </View>
+                }
                 onPress={() => {
                   setSelectedDate(event.startDate);
                   const start = dateFromKey(event.startDate);
                   if (start) setCursor({ year: start.getFullYear(), month: start.getMonth() });
                 }}
-                style={[
-                  styles.card,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}>
-                <View style={styles.eventHeader}>
-                  <Text style={[styles.eventTitle, { color: colors.textPrimary }]}>
-                    {event.title}
-                  </Text>
-                  <View style={[styles.badge, { backgroundColor: badge.backgroundColor }]}>
-                    <Text style={{ color: badge.color, fontWeight: '800' }}>
-                      {typeLabels[event.type]}
-                    </Text>
-                  </View>
-                </View>
-                <Text style={{ color: colors.textSecondary }}>
-                  {prettyDate(event.startDate)}
-                  {event.endDate !== event.startDate ? ` – ${prettyDate(event.endDate)}` : ''}
-                </Text>
-              </Pressable>
+              />
             );
-          })
-        )}
-      </ScrollView>
-    </SafeAreaView>
+          })}
+        </View>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  container: { padding: 24, paddingBottom: 120, gap: 16 },
-  title: { fontSize: 34, fontWeight: '800' },
-  sectionTitle: { fontSize: 22, fontWeight: '800', marginTop: 8 },
-  card: { padding: 18, borderWidth: 1, borderRadius: 24, gap: 12 },
-  cardTitle: { fontSize: 20, fontWeight: '800' },
+  loading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingBottom: 96,
+  },
+  caption: { fontSize: 12.5, lineHeight: 17 },
+  body: { fontSize: 14, lineHeight: 20 },
+  addButton: {
+    width: 52,
+    height: 52,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
   monthHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.md,
   },
-  monthLabel: { fontSize: 19, fontWeight: '800' },
+  monthTitleWrap: { flex: 1, alignItems: 'center', gap: 2, minWidth: 0 },
+  monthLabel: { fontSize: 21, lineHeight: 26, fontWeight: '800', letterSpacing: -0.4 },
   navButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 999,
+    width: 44,
+    height: 44,
+    borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   weekRow: { flexDirection: 'row' },
-  weekLabel: { flex: 1, textAlign: 'center', fontWeight: '800', fontSize: 12 },
+  weekLabel: {
+    flex: 1,
+    textAlign: 'center',
+    fontWeight: '800',
+    fontSize: 11,
+    letterSpacing: 0.6,
+  },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  dayCell: { width: '14.2857%', minHeight: 48 },
-  dayButton: {
+  dayCell: { width: '14.2857%', minHeight: 54, padding: 2 },
+  dayInner: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: radii.tile,
     gap: 3,
+    paddingVertical: 5,
   },
+  dayNumber: { fontSize: 15, lineHeight: 19 },
   dotRow: { flexDirection: 'row', gap: 3, minHeight: 6 },
-  dot: { width: 6, height: 6, borderRadius: 999 },
-  todayButton: {
-    paddingVertical: 11,
-    borderRadius: 999,
-    alignItems: 'center',
-  },
-  eventCard: { padding: 14, borderWidth: 1, borderRadius: 18, gap: 6 },
-  eventHeader: {
+  dot: { width: 6, height: 6, borderRadius: radii.pill },
+  legendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  headerText: { flex: 1, gap: 3, minWidth: 0 },
+  cardTitle: { fontSize: 20, lineHeight: 25, fontWeight: '800', letterSpacing: -0.35 },
+  rowTitle: { fontSize: 16, lineHeight: 21, fontWeight: '800' },
+  insetRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  eventTitle: { flex: 1, fontSize: 17, fontWeight: '800' },
-  badge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
-  eventActions: { flexDirection: 'row', gap: 22, marginTop: 4 },
-  primaryButton: {
-    paddingVertical: 14,
-    borderRadius: 999,
     alignItems: 'center',
+    gap: spacing.md,
+    borderRadius: radii.inset,
+    padding: spacing.md,
   },
-  input: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
+  timelineRow: { flexDirection: 'row', gap: spacing.sm },
+  timelineTime: { width: 62, alignItems: 'flex-end', paddingTop: 12, gap: 1 },
+  timeStart: { fontSize: 13, fontWeight: '800' },
+  timelineRail: { width: 18, alignItems: 'center' },
+  timelineDot: {
+    width: 13,
+    height: 13,
+    borderRadius: radii.pill,
+    borderWidth: 3,
+    marginTop: 16,
   },
-  row: { flexDirection: 'row', gap: 10 },
-  flexInput: { flex: 1 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999 },
-  actionRow: { flexDirection: 'row', gap: 12 },
-  cancelButton: {
+  timelineLine: { flex: 1, width: 2, borderRadius: radii.pill, marginVertical: 4 },
+  lectureCard: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 999,
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.md,
+    borderRadius: radii.inset,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+    minWidth: 0,
   },
-  saveButton: {
-    flex: 2,
-    paddingVertical: 14,
-    borderRadius: 999,
+  lectureCardLast: { marginBottom: 0 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
+  eventCard: { borderRadius: radii.inset, padding: spacing.md, gap: spacing.md },
+  eventTopRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  dateBadge: {
+    width: 52,
+    minHeight: 56,
+    borderRadius: radii.tile,
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
   },
+  dateBadgeDay: { fontSize: 20, lineHeight: 23, fontWeight: '800' },
+  dateBadgeMonth: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
+  eventActions: { flexDirection: 'row', gap: spacing.sm },
+  smallAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: radii.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  smallActionLabel: { fontSize: 13, fontWeight: '800' },
+  fieldGroup: { gap: 6 },
+  fieldLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 0.2 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  dateRow: { flexDirection: 'row', gap: spacing.md },
+  actionRow: { flexDirection: 'row', gap: spacing.md },
+  cancelAction: { flex: 1 },
+  saveAction: { flex: 2 },
+  upcomingList: { gap: 10 },
+  trailingWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  dateBadgeSmall: {
+    width: 44,
+    minHeight: 48,
+    borderRadius: radii.chip,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+  },
+  dateBadgeDaySmall: { fontSize: 17, lineHeight: 20, fontWeight: '800' },
+  dateBadgeMonthSmall: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
 });

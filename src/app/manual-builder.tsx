@@ -1,17 +1,21 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import {
+  AppIcon,
+  Callout,
+  Card,
+  Chip,
+  IconBadge,
+  InputField,
+  ListRow,
+  PillButton,
+  Screen,
+  ScreenHeader,
+  SectionTitle,
+  spacing,
+} from '@/components/ui';
 import { getTimetable, replaceTimetable } from '@/db/repository';
 import { refreshReminders } from '@/reminders/scheduler';
 import type {
@@ -416,329 +420,345 @@ export default function ManualBuilderScreen() {
     ]);
   }
 
-  const inputStyle = [
-    styles.input,
-    {
-      backgroundColor: colors.surfaceLow,
-      borderColor: colors.border,
-      color: colors.textPrimary,
-    },
-  ];
+  const activeDays = lecturesByDay.filter((count) => count > 0).length;
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Build manually</Text>
-        <Text style={{ color: colors.textSecondary }}>
-          Subjects aur weekly lectures add karo. Kuch bhi save nahi hoga jab tak tum confirm
-          nahi karte.
-        </Text>
+    <Screen keyboard>
+      <ScreenHeader
+        eyebrow="Manual timetable"
+        title="Build manually"
+        subtitle="Subjects aur weekly lectures add karo. Kuch bhi save nahi hoga jab tak tum confirm nahi karte."
+        onBack={cancel}
+      />
 
-        {hasExisting && !loadedExisting ? (
-          <Pressable
-            onPress={loadExisting}
-            style={[styles.secondaryButton, { backgroundColor: colors.accentSubtle }]}>
-            <Text style={{ color: colors.onAccentSubtle, fontWeight: '800' }}>
-              Start from current timetable
-            </Text>
-          </Pressable>
-        ) : null}
-        {hasExisting ? (
-          <View
-            style={[
-              styles.warningCard,
-              { backgroundColor: colors.warningSubtle, borderColor: colors.border },
-            ]}>
-            <Text style={{ color: colors.onWarningSubtle, fontWeight: '700' }}>
-              Save karne par current timetable aur attendance history replace ho jayegi.
-            </Text>
-          </View>
-        ) : null}
+      {hasExisting && !loadedExisting ? (
+        <ListRow
+          icon="timetable"
+          tone="accent"
+          title="Start from current timetable"
+          subtitle="Current subjects aur lectures copy karke edit karo"
+          onPress={loadExisting}
+        />
+      ) : null}
+      {hasExisting ? (
+        <Callout
+          icon="warning"
+          tone="warning"
+          title="Current timetable replace hoga"
+          message="Save karne par current timetable aur attendance history replace ho jayegi."
+        />
+      ) : null}
 
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Subjects</Text>
-        {subjects.map((subject, index) => (
-          <View
-            key={subject.key}
-            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <SectionTitle
+        title="Subjects"
+        subtitle={`${subjects.length} subject${subjects.length === 1 ? '' : 's'} builder me`}
+      />
+      {subjects.map((subject, index) => {
+        const isLab = subject.kind === 'lab';
+        return (
+          <Card key={subject.key}>
             <View style={styles.cardHeader}>
-              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-                Subject {index + 1}
-              </Text>
-              <Pressable onPress={() => removeSubject(subject.key)}>
-                <Text style={{ color: colors.danger, fontWeight: '800' }}>Remove</Text>
+              <IconBadge icon={isLab ? 'lab' : 'book'} tone={isLab ? 'lab' : 'accent'} />
+              <View style={styles.flexText}>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  Subject {index + 1}
+                </Text>
+                <Text numberOfLines={1} style={[styles.caption, { color: colors.textSecondary }]}>
+                  {subject.name.trim() || 'Name add karo'}
+                  {subject.code.trim() ? ` • ${subject.code.trim()}` : ''}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove subject ${index + 1}`}
+                onPress={() => removeSubject(subject.key)}
+                style={({ pressed }) => [
+                  styles.removePill,
+                  { backgroundColor: colors.dangerSubtle, opacity: pressed ? 0.75 : 1 },
+                ]}>
+                <AppIcon name="trash" size={15} color={colors.onDangerSubtle} />
+                <Text style={[styles.removeLabel, { color: colors.onDangerSubtle }]}>Remove</Text>
               </Pressable>
             </View>
-            <TextInput
+
+            <InputField
+              label="Subject name"
               value={subject.name}
               onChangeText={(name) => updateSubject(subject.key, { name })}
               placeholder="Subject name, jaise Data Structures"
-              placeholderTextColor={colors.textSecondary}
-              style={inputStyle}
             />
-            <View style={styles.row}>
-              <TextInput
-                value={subject.code}
-                onChangeText={(code) => updateSubject(subject.key, { code })}
-                placeholder="Code (optional)"
-                placeholderTextColor={colors.textSecondary}
-                autoCapitalize="characters"
-                style={[inputStyle, styles.flexInput]}
-              />
-              <TextInput
-                value={subject.targetText}
-                onChangeText={(targetText) => updateSubject(subject.key, { targetText })}
-                placeholder="Target %"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="numeric"
-                style={[inputStyle, styles.targetInput]}
-              />
+            <View style={styles.fieldRow}>
+              <View style={styles.flexField}>
+                <InputField
+                  label="Code"
+                  value={subject.code}
+                  onChangeText={(code) => updateSubject(subject.key, { code })}
+                  placeholder="Code (optional)"
+                  autoCapitalize="characters"
+                />
+              </View>
+              <View style={styles.targetField}>
+                <InputField
+                  label="Target %"
+                  value={subject.targetText}
+                  onChangeText={(targetText) => updateSubject(subject.key, { targetText })}
+                  placeholder="Target %"
+                  keyboardType="numeric"
+                />
+              </View>
             </View>
-            <Text style={{ color: colors.textSecondary }}>
+            <Text style={[styles.caption, { color: colors.textSecondary }]}>
               Code blank rakha to name se auto-generate hoga
               {subject.name.trim() ? `: ${initials(subject.name.trim())}` : ''}.
             </Text>
             <View style={styles.chipRow}>
-              {KINDS.map((kind) => {
-                const selected = subject.kind === kind.value;
-                return (
-                  <Pressable
-                    key={kind.value}
-                    onPress={() => updateSubject(subject.key, { kind: kind.value })}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: selected
-                          ? colors.accentSubtle
-                          : colors.surfaceContainer,
-                      },
-                    ]}>
-                    <Text
-                      style={{
-                        color: selected ? colors.onAccentSubtle : colors.textPrimary,
-                        fontWeight: '700',
-                      }}>
-                      {kind.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              {KINDS.map((kind) => (
+                <Chip
+                  key={kind.value}
+                  label={kind.label}
+                  icon={kind.value === 'lab' ? 'lab' : 'book'}
+                  tone={kind.value === 'lab' ? 'lab' : 'accent'}
+                  selected={subject.kind === kind.value}
+                  onPress={() => updateSubject(subject.key, { kind: kind.value })}
+                />
+              ))}
             </View>
-          </View>
-        ))}
-        <Pressable
-          onPress={addSubject}
-          style={[styles.secondaryButton, { backgroundColor: colors.surfaceContainer }]}>
-          <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>+ Add subject</Text>
-        </Pressable>
+          </Card>
+        );
+      })}
+      <ListRow
+        icon="add"
+        tone="accent"
+        title="Add subject"
+        subtitle="Ek aur subject builder me add karo"
+        onPress={addSubject}
+      />
 
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Lectures</Text>
-        {lectures.map((lecture, index) => (
-          <View
-            key={lecture.key}
-            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <SectionTitle
+        title="Lectures"
+        subtitle={`${lectures.length} lecture${lectures.length === 1 ? '' : 's'} har week`}
+      />
+      {lectures.map((lecture, index) => {
+        const startMinute = parseTimeInput(lecture.startText);
+        const endMinute = parseTimeInput(lecture.endText);
+        const lectureSubject = subjects.find((item) => item.key === lecture.subjectKey);
+        const isLab = lectureSubject?.kind === 'lab';
+        return (
+          <Card key={lecture.key}>
             <View style={styles.cardHeader}>
-              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-                Lecture {index + 1} • {DAY_NAMES[lecture.day - 1]}
-              </Text>
+              <IconBadge icon={isLab ? 'lab' : 'clock'} tone={isLab ? 'lab' : 'accent'} />
+              <View style={styles.flexText}>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  Lecture {index + 1} • {DAY_NAMES[lecture.day - 1]}
+                </Text>
+                <Text numberOfLines={1} style={[styles.caption, { color: colors.textSecondary }]}>
+                  {lectureSubject?.name.trim() ||
+                    lectureSubject?.code.trim() ||
+                    'Subject select karo'}
+                </Text>
+              </View>
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove lecture ${index + 1}`}
                 onPress={() => {
                   setDirty(true);
                   setLectures((current) => current.filter((item) => item.key !== lecture.key));
-                }}>
-                <Text style={{ color: colors.danger, fontWeight: '800' }}>Remove</Text>
+                }}
+                style={({ pressed }) => [
+                  styles.removePill,
+                  { backgroundColor: colors.dangerSubtle, opacity: pressed ? 0.75 : 1 },
+                ]}>
+                <AppIcon name="trash" size={15} color={colors.onDangerSubtle} />
+                <Text style={[styles.removeLabel, { color: colors.onDangerSubtle }]}>Remove</Text>
               </Pressable>
             </View>
 
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Subject</Text>
             <View style={styles.chipRow}>
-              {subjects.map((subject) => {
-                const selected = lecture.subjectKey === subject.key;
-                return (
-                  <Pressable
-                    key={subject.key}
-                    onPress={() => updateLecture(lecture.key, { subjectKey: subject.key })}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: selected
-                          ? colors.accentSubtle
-                          : colors.surfaceContainer,
-                      },
-                    ]}>
-                    <Text
-                      style={{
-                        color: selected ? colors.onAccentSubtle : colors.textPrimary,
-                        fontWeight: '700',
-                      }}>
-                      {subject.name.trim() || subject.code.trim() || 'Unnamed subject'}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              {subjects.map((subject) => (
+                <Chip
+                  key={subject.key}
+                  label={subject.name.trim() || subject.code.trim() || 'Unnamed subject'}
+                  icon={subject.kind === 'lab' ? 'lab' : 'book'}
+                  tone={subject.kind === 'lab' ? 'lab' : 'accent'}
+                  selected={lecture.subjectKey === subject.key}
+                  onPress={() => updateLecture(lecture.key, { subjectKey: subject.key })}
+                />
+              ))}
             </View>
 
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Day</Text>
             <View style={styles.chipRow}>
-              {DAY_SHORT.map((dayName, dayIndex) => {
-                const selected = lecture.day === dayIndex + 1;
-                return (
-                  <Pressable
-                    key={dayName}
-                    onPress={() => updateLecture(lecture.key, { day: dayIndex + 1 })}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: selected
-                          ? colors.accentSubtle
-                          : colors.surfaceContainer,
-                      },
-                    ]}>
-                    <Text
-                      style={{
-                        color: selected ? colors.onAccentSubtle : colors.textPrimary,
-                        fontWeight: '700',
-                      }}>
-                      {dayName}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              {DAY_SHORT.map((dayName, dayIndex) => (
+                <Chip
+                  key={dayName}
+                  label={dayName}
+                  selected={lecture.day === dayIndex + 1}
+                  onPress={() => updateLecture(lecture.key, { day: dayIndex + 1 })}
+                />
+              ))}
             </View>
 
-            <View style={styles.row}>
-              <TextInput
+            <View style={styles.fieldRow}>
+              <InputField
+                label="Start"
                 value={lecture.startText}
                 onChangeText={(startText) => updateLecture(lecture.key, { startText })}
                 placeholder="Start HH:MM"
-                placeholderTextColor={colors.textSecondary}
-                style={[inputStyle, styles.flexInput]}
+                keyboardType="numbers-and-punctuation"
               />
-              <TextInput
+              <InputField
+                label="End"
                 value={lecture.endText}
                 onChangeText={(endText) => updateLecture(lecture.key, { endText })}
                 placeholder="End HH:MM"
-                placeholderTextColor={colors.textSecondary}
-                style={[inputStyle, styles.flexInput]}
+                keyboardType="numbers-and-punctuation"
               />
-              <TextInput
+              <InputField
+                label="Room"
                 value={lecture.room}
                 onChangeText={(room) => updateLecture(lecture.key, { room })}
                 placeholder="Room"
-                placeholderTextColor={colors.textSecondary}
-                style={[inputStyle, styles.flexInput]}
               />
             </View>
-            {parseTimeInput(lecture.startText) !== null &&
-            parseTimeInput(lecture.endText) !== null ? (
-              <Text style={{ color: colors.textSecondary }}>
-                {formatTime(parseTimeInput(lecture.startText) as number)} –{' '}
-                {formatTime(parseTimeInput(lecture.endText) as number)}
-                {lecture.room.trim() ? ` • ${lecture.room.trim()}` : ' • Room TBA'}
-              </Text>
+            {startMinute !== null && endMinute !== null ? (
+              <View style={styles.metaRow}>
+                <AppIcon name="clock" size={16} color={colors.accent} />
+                <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                  {formatTime(startMinute)} – {formatTime(endMinute)}
+                  {lecture.room.trim() ? ` • ${lecture.room.trim()}` : ' • Room TBA'}
+                </Text>
+              </View>
             ) : null}
+          </Card>
+        );
+      })}
+      <ListRow
+        icon="add"
+        tone="accent"
+        title="Add lecture"
+        subtitle="Weekly timetable me ek aur lecture add karo"
+        onPress={addLecture}
+      />
+
+      <SectionTitle title="Preview" subtitle="Save karne se pehle final check" />
+      <Card style={{ backgroundColor: colors.primaryContainer, borderColor: 'transparent' }}>
+        <View style={styles.cardHeader}>
+          <IconBadge icon="timetable" tone="accent" size={50} />
+          <View style={styles.flexText}>
+            <Text style={[styles.cardTitle, { color: colors.onPrimaryContainer }]}>
+              Preview summary
+            </Text>
+            <Text style={[styles.summaryMeta, { color: colors.onPrimaryContainer }]}>
+              {subjects.length} subject{subjects.length === 1 ? '' : 's'} • {lectures.length}{' '}
+              lecture{lectures.length === 1 ? '' : 's'} per week
+            </Text>
           </View>
-        ))}
-        <Pressable
-          onPress={addLecture}
-          style={[styles.secondaryButton, { backgroundColor: colors.surfaceContainer }]}>
-          <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>+ Add lecture</Text>
-        </Pressable>
-
-        <View
-          style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Preview summary</Text>
-          <Text style={{ color: colors.textSecondary }}>
-            {subjects.length} subject{subjects.length === 1 ? '' : 's'} • {lectures.length}{' '}
-            lecture{lectures.length === 1 ? '' : 's'} per week
-          </Text>
-          <Text style={{ color: colors.textSecondary }}>
-            {DAY_SHORT.map((dayName, index) => `${dayName} ${lecturesByDay[index]}`).join(' • ')}
-          </Text>
-          {validation.errors.map((error) => (
-            <Text key={error} style={{ color: colors.danger, fontWeight: '700' }}>
-              • {error}
-            </Text>
-          ))}
-          {validation.warnings.map((warning) => (
-            <Text key={warning} style={{ color: colors.warning, fontWeight: '700' }}>
-              • {warning}
-            </Text>
-          ))}
-          {!validation.errors.length ? (
-            <Text style={{ color: colors.success, fontWeight: '800' }}>
-              Ready to save. Duplicate lectures automatically merge honge.
-            </Text>
-          ) : null}
+          <Chip
+            label={validation.errors.length ? 'Fix needed' : 'Ready'}
+            icon={validation.errors.length ? 'warning' : 'success'}
+            tone={validation.errors.length ? 'danger' : 'success'}
+            selected
+          />
         </View>
-
-        <View style={styles.actionRow}>
-          <Pressable
-            disabled={saving}
-            onPress={cancel}
-            style={[styles.cancelButton, { backgroundColor: colors.surfaceContainer }]}>
-            <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>Cancel</Text>
-          </Pressable>
-          <Pressable
-            disabled={saving}
-            onPress={confirmSave}
-            style={[
-              styles.saveButton,
-              { backgroundColor: colors.primary, opacity: saving ? 0.7 : 1 },
-            ]}>
-            {saving ? (
-              <ActivityIndicator color={colors.onPrimary} />
-            ) : (
-              <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>
-                Confirm & save
-              </Text>
-            )}
-          </Pressable>
+        <View style={styles.statRow}>
+          {[
+            { value: subjects.length, label: 'Subjects' },
+            { value: lectures.length, label: 'Lectures / week' },
+            { value: activeDays, label: activeDays === 1 ? 'Active day' : 'Active days' },
+          ].map((stat) => (
+            <View
+              key={stat.label}
+              style={[styles.statTile, { backgroundColor: colors.surfaceContainer }]}>
+              <Text style={[styles.statValue, { color: colors.textPrimary }]}>{stat.value}</Text>
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>{stat.label}</Text>
+            </View>
+          ))}
         </View>
-      </ScrollView>
-    </SafeAreaView>
+        <View style={styles.chipRow}>
+          {DAY_SHORT.map((dayName, index) => (
+            <Chip
+              key={dayName}
+              label={`${dayName} ${lecturesByDay[index]}`}
+              tone="neutral"
+              selected={lecturesByDay[index] > 0}
+            />
+          ))}
+        </View>
+      </Card>
+
+      {validation.errors.length ? (
+        <Callout
+          icon="absent"
+          tone="danger"
+          title="Pehle ye fix karo"
+          message={validation.errors.map((error) => `• ${error}`).join('\n')}
+        />
+      ) : null}
+      {validation.warnings.length ? (
+        <Callout
+          icon="warning"
+          tone="warning"
+          title="Check kar lo"
+          message={validation.warnings.map((warning) => `• ${warning}`).join('\n')}
+        />
+      ) : null}
+      {!validation.errors.length ? (
+        <Callout
+          icon="success"
+          tone="success"
+          title="Ready to save"
+          message="Duplicate lectures automatically merge honge."
+        />
+      ) : null}
+
+      <View style={styles.actionRow}>
+        <PillButton
+          label="Cancel"
+          icon="close"
+          variant="tonal"
+          disabled={saving}
+          onPress={cancel}
+          style={styles.cancelButton}
+        />
+        <PillButton
+          label="Confirm & save"
+          icon="check"
+          disabled={saving}
+          loading={saving}
+          onPress={confirmSave}
+          style={styles.saveButton}
+        />
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  container: { padding: 24, paddingBottom: 120, gap: 16 },
-  title: { fontSize: 34, fontWeight: '800' },
-  sectionTitle: { fontSize: 22, fontWeight: '800', marginTop: 8 },
-  card: { padding: 18, borderWidth: 1, borderRadius: 24, gap: 12 },
-  cardHeader: {
+  flexText: { flex: 1, gap: 3, minWidth: 0 },
+  caption: { fontSize: 12.5, lineHeight: 17 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  cardTitle: { fontSize: 17, lineHeight: 22, fontWeight: '800' },
+  summaryMeta: { fontSize: 13, lineHeight: 18, opacity: 0.82 },
+  fieldLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 0.2 },
+  fieldRow: { flexDirection: 'row', gap: spacing.sm },
+  flexField: { flex: 1, minWidth: 0 },
+  targetField: { width: 104 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  removePill: {
+    minHeight: 36,
+    borderRadius: 999,
+    paddingHorizontal: 11,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    gap: 5,
   },
-  cardTitle: { fontSize: 18, fontWeight: '800' },
-  warningCard: { padding: 16, borderWidth: 1, borderRadius: 20 },
-  input: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-  },
-  row: { flexDirection: 'row', gap: 10 },
-  flexInput: { flex: 1 },
-  targetInput: { width: 96 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 13, paddingVertical: 9, borderRadius: 999 },
-  secondaryButton: {
-    paddingVertical: 14,
-    borderRadius: 999,
-    alignItems: 'center',
-  },
-  actionRow: { flexDirection: 'row', gap: 12 },
-  cancelButton: {
-    flex: 1,
-    paddingVertical: 15,
-    borderRadius: 999,
-    alignItems: 'center',
-  },
-  saveButton: {
-    flex: 2,
-    paddingVertical: 15,
-    borderRadius: 999,
-    alignItems: 'center',
-  },
+  removeLabel: { fontSize: 12.5, fontWeight: '800' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  statRow: { flexDirection: 'row', gap: spacing.sm },
+  statTile: { flex: 1, borderRadius: 18, padding: 12, gap: 2 },
+  statValue: { fontSize: 26, lineHeight: 30, fontWeight: '800', letterSpacing: -0.5 },
+  actionRow: { flexDirection: 'row', gap: spacing.md },
+  cancelButton: { flex: 1 },
+  saveButton: { flex: 2 },
 });
