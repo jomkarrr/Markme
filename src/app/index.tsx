@@ -33,6 +33,7 @@ import {
   type PdfImportJob,
 } from '@/importer/pdf-import';
 import type { PendingImport } from '@/importer/types';
+import { useDefaultsStore } from '@/store/defaults-store';
 import { useImportStore } from '@/store/import-store';
 import { useThemeStore } from '@/store/theme-store';
 import { useTheme } from '@/theme/use-theme';
@@ -100,6 +101,9 @@ export default function HomeScreen() {
   const [loadingImport, setLoadingImport] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [pdfJob, setPdfJob] = useState<PdfImportJob | null>(null);
+  const defaultTargetPercent = useDefaultsStore(
+    (state) => state.defaultTargetPercent,
+  );
   const setPendingImport = useImportStore((state) => state.setPending);
   const [timetable, setTimetable] = useState<CanonicalTimetable | null>(null);
   const [counts, setCounts] = useState<SubjectAttendanceCounts[]>([]);
@@ -148,9 +152,9 @@ export default function HomeScreen() {
       calculateAttendance(
         counts.reduce((sum, count) => sum + count.present, 0),
         counts.reduce((sum, count) => sum + count.absent, 0),
-        75,
+        defaultTargetPercent,
       ),
-    [counts],
+    [counts, defaultTargetPercent],
   );
 
   const nextLecture = useMemo(
@@ -164,7 +168,13 @@ export default function HomeScreen() {
   async function loadDemo() {
     try {
       setLoadingDemo(true);
-      await replaceTimetable(demoTimetable);
+      await replaceTimetable({
+        ...demoTimetable,
+        subjects: demoTimetable.subjects.map((subject) => ({
+          ...subject,
+          targetPercent: defaultTargetPercent,
+        })),
+      });
       refreshReminders().catch(() => undefined);
       await loadDashboard();
       router.push('/timetable');
@@ -354,8 +364,8 @@ export default function HomeScreen() {
                 {formatPercent(overallSummary.percentage)}
               </Text>
               <Text style={{ color: colors.textSecondary }}>
-                {overallSummary.present} present • {overallSummary.absent} absent • Target
-                75%
+                {overallSummary.present} present • {overallSummary.absent} absent • Target{' '}
+                {defaultTargetPercent}%
               </Text>
               <Text style={[styles.decision, { color: colors.textPrimary }]}>
                 {overallSummary.zone === 'no-data'

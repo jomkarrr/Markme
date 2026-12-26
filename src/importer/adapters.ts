@@ -9,7 +9,8 @@ import {
   type RawSlot,
   type TimeRange,
 } from './normalize.ts';
-import type { Detection, Grid } from './types.ts';
+import { sanitizeLectureDuration } from '../domain/app-defaults.ts';
+import type { Detection, Grid, ImportOptions } from './types.ts';
 
 const headerKey = (value: string): string =>
   clean(value).toLowerCase().replace(/[^a-z]/g, '');
@@ -56,7 +57,7 @@ interface GridAxes {
   timePositions: Map<number, TimeRange>;
 }
 
-function findGridAxes(grid: Grid): GridAxes | null {
+function findGridAxes(grid: Grid, defaultDuration = 60): GridAxes | null {
   let best: GridAxes | null = null;
   let bestScore = 0;
 
@@ -70,7 +71,9 @@ function findGridAxes(grid: Grid): GridAxes | null {
     const timePositions = new Map<number, TimeRange>();
     grid.forEach((r, rowIndex) => {
       if (rowIndex <= headerIndex) return;
-      const range = parseTimeRange(r[0] ?? '') ?? parseTimeRange(r[1] ?? '');
+      const range =
+        parseTimeRange(r[0] ?? '', defaultDuration) ??
+        parseTimeRange(r[1] ?? '', defaultDuration);
       if (range) timePositions.set(rowIndex, range);
     });
     const score = dayPositions.size * 2 + timePositions.size;
@@ -84,7 +87,7 @@ function findGridAxes(grid: Grid): GridAxes | null {
   grid.slice(0, 8).forEach((row, headerIndex) => {
     const timePositions = new Map<number, TimeRange>();
     row.forEach((cell, col) => {
-      const range = parseTimeRange(cell);
+      const range = parseTimeRange(cell, defaultDuration);
       if (range && col > 0) timePositions.set(col, range);
     });
     const dayPositions = new Map<number, number>();
@@ -142,8 +145,11 @@ export function detect(grid: Grid): Detection {
   };
 }
 
-function parseGridAdapter(grid: Grid): RawSlot[] {
-  const axes = findGridAxes(grid);
+function parseGridAdapter(grid: Grid, options: ImportOptions = {}): RawSlot[] {
+  const defaultDuration = sanitizeLectureDuration(
+    options.defaultLectureDurationMinutes,
+  );
+  const axes = findGridAxes(grid, defaultDuration);
   if (!axes) return [];
   const slots: RawSlot[] = [];
 
@@ -180,7 +186,13 @@ function parseGridAdapter(grid: Grid): RawSlot[] {
   return slots;
 }
 
-function parseListAdapter(grid: Grid): { slots: RawSlot[]; warnings: string[] } {
+function parseListAdapter(
+  grid: Grid,
+  options: ImportOptions = {},
+): { slots: RawSlot[]; warnings: string[] } {
+  const defaultDuration = sanitizeLectureDuration(
+    options.defaultLectureDurationMinutes,
+  );
   const { row: headerRow, columns } = findHeaderRow(grid);
   const slots: RawSlot[] = [];
   const warnings: string[] = [];
@@ -219,11 +231,17 @@ function parseListAdapter(grid: Grid): { slots: RawSlot[]; warnings: string[] } 
     if (facultyText && !cell.faculty) cell.faculty = facultyText;
 
     const days = parseDays(columns.day !== undefined ? row[columns.day] : '');
-    let range = columns.time !== undefined ? parseTimeRange(row[columns.time]) : null;
+    let range =
+      columns.time !== undefined
+        ? parseTimeRange(row[columns.time], defaultDuration)
+        : null;
     if (!range && columns.start !== undefined) {
       const startText = cellAt(row, 'start');
       const endText = cellAt(row, 'end');
-      range = parseTimeRange(endText ? `${startText}-${endText}` : startText);
+      range = parseTimeRange(
+        endText ? `${startText}-${endText}` : startText,
+        defaultDuration,
+      );
     }
 
     // Subject-wise list: "Mon 9-10, Wed 11-12" inside the time/schedule cell.
@@ -236,7 +254,7 @@ function parseListAdapter(grid: Grid): { slots: RawSlot[]; warnings: string[] } 
     if (pairs.length) {
       for (const pair of pairs) {
         const day = parseDay(pair[1]);
-        const pairRange = parseTimeRange(pair[2]);
+        const pairRange = parseTimeRange(pair[2], defaultDuration);
         if (day && pairRange) {
           slots.push({
             cell,
@@ -277,13 +295,13 @@ export interface GridParseResult {
 }
 
 /** Detects the layout of one sheet grid and converts it to canonical form. */
-export function parseGrid(grid: Grid): GridParseResult {
+export function parseGrid(grid: Grid, options: ImportOptions = {}): GridParseResult {
   const detection = detect(grid);
   let rawSlots: RawSlot[] = [];
   let warnings: string[] = [];
-  if (detection.adapterId === 'grid') rawSlots = parseGridAdapter(grid);
+  if (detection.adapterId === 'grid') rawSlots = parseGridAdapter(grid, options);
   if (detection.adapterId === 'list') {
-    ({ slots: rawSlots, warnings } = parseListAdapter(grid));
+    ({ slots: rawSlots, warnings } = parseListAdapter(grid, options));
   }
   if (!rawSlots.length && detection.adapterId !== 'unknown') {
     warnings.push('No lectures could be extracted from this sheet');
@@ -291,5 +309,5 @@ export function parseGrid(grid: Grid): GridParseResult {
   if (detection.adapterId === 'unknown') {
     warnings.push('Format not recognized; check the preview or try another file');
   }
-  return { timetable: buildCanonical(rawSlots, warnings), detection };
+  return { timetable: buildCanonical(rawSlots, warnings, options), detection };
 }

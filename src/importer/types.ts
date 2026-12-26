@@ -1,3 +1,4 @@
+import type { AppDefaults } from '../domain/app-defaults.ts';
 import type { CanonicalTimetable } from '../domain/timetable.ts';
 
 /** A spreadsheet sheet reduced to rows of cleaned text cells. */
@@ -11,6 +12,9 @@ export interface Detection {
   confidence: number;
   signals: string[];
 }
+
+/** User defaults applied only while creating a new imported timetable. */
+export type ImportOptions = Partial<AppDefaults>;
 
 export interface ImportMeta {
   fileName: string;

@@ -4,7 +4,11 @@ import type {
   SubjectKind,
   TimetableSlot,
 } from '../domain/timetable.ts';
-import type { Grid } from './types.ts';
+import {
+  sanitizeLectureDuration,
+  sanitizeTargetPercent,
+} from '../domain/app-defaults.ts';
+import type { Grid, ImportOptions } from './types.ts';
 
 export const clean = (value: unknown): string =>
   String(value ?? '')
@@ -92,7 +96,11 @@ export function parseTimeRange(value: string, defaultDuration = 60): TimeRange |
   const single = text.match(/(?:^|\s)(\d{1,2}):(\d{2})\s*(am|pm)?/i);
   if (single) {
     const start = toMinute(single[1], single[2], single[3]);
-    return { startMinute: start, endMinute: start + defaultDuration, inferredEnd: true };
+    return {
+      startMinute: start,
+      endMinute: start + sanitizeLectureDuration(defaultDuration),
+      inferredEnd: true,
+    };
   }
   return null;
 }
@@ -206,7 +214,9 @@ const identity = (slot: RawSlot): string => {
 export function buildCanonical(
   rawSlots: RawSlot[],
   globalWarnings: string[] = [],
+  options: ImportOptions = {},
 ): CanonicalTimetable {
+  const defaultTargetPercent = sanitizeTargetPercent(options.defaultTargetPercent);
   const subjects = new Map<string, Subject>();
   const slots: TimetableSlot[] = [];
 
@@ -253,7 +263,7 @@ export function buildCanonical(
         kind: effectiveKind(raw),
         faculty: raw.cell.faculty,
         color: PALETTE[subjects.size % PALETTE.length],
-        targetPercent: 75,
+        targetPercent: defaultTargetPercent,
       };
       subjects.set(subjectKey, subject);
     } else if (!subject.faculty && raw.cell.faculty) {

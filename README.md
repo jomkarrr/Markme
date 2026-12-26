@@ -25,9 +25,13 @@ MarkMe is under active development. The current build includes:
   silently. The staged PDF copy is deleted after extraction
 - Import preview with detected format, warnings for auto-filled fields
   (room `TBA`, generated subject codes, inferred end times), and editing of
-  subject name/code plus lecture day, time, and room before confirming;
-  nothing is saved until confirmation, and replacing an existing timetable
-  warns that attendance history will be deleted
+  subject name/code plus lecture day, time, room, and group/division before
+  confirming; nothing is saved until confirmation, and replacing an existing
+  timetable warns that attendance history will be deleted. When a file
+  contains multiple divisions, preview shows group chips with lecture
+  counts: choosing one division keeps that division's lectures plus common
+  `All`/blank lectures, updates counts/warnings/subjects, and saves only the
+  filtered timetable
 - Manual timetable builder: add/edit/remove subjects (name, optional/generated
   code, theory/lab/project/other, target %) and weekly lectures (day, time,
   room), with validation, duplicate merging, overlap warnings, preview
@@ -47,6 +51,12 @@ MarkMe is under active development. The current build includes:
 - Subject-wise and overall attendance summaries
 - Safe-bunk and must-attend calculations
 - Home dashboard with overall attendance, today's lectures, pending marking, and next lecture
+- Settings defaults persisted locally: default target percentage
+  (60/70/75/80/85/90%) for overall attendance, the Sunday summary, and new
+  manual/imported/demo subjects, plus default lecture duration
+  (30/45/50/60/90/120 min) for new manual lectures and imported times with a
+  missing end. Changing defaults never rewrites existing subjects' targets
+  or existing lectures
 - System / Light / Dark appearance modes
 - Pure black OLED option for dark theme
 - Graphite, Indigo, Ocean, and Violet colour palettes
@@ -84,7 +94,7 @@ percentage = Present / (Present + Absent) × 100
 - how many lectures must be attended to recover to the target;
 - whether a subject is in the safe, careful, or danger zone.
 
-The default target is 75%, and each subject can carry its own target percentage.
+The default target is 75% until changed in Settings, and each subject can carry its own target percentage. Overall decisions use the Settings default; subject decisions use that subject's target.
 
 ## Tech stack
 
@@ -92,7 +102,7 @@ The default target is 75%, and each subject can carry its own target percentage.
 - Expo Router with native tabs
 - `expo-sqlite` for the local database
 - Zustand for app/theme state
-- AsyncStorage for persisted theme preferences
+- AsyncStorage for persisted theme, reminder, and defaults preferences
 - SheetJS (`xlsx`) for on-device spreadsheet parsing
 - Mozilla pdf.js (`pdfjs-dist`) staged as local assets and run in a hidden
   `react-native-webview` for on-device text-PDF extraction

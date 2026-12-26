@@ -13,6 +13,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getTimetable, replaceTimetable } from '@/db/repository';
+import {
+  distinctGroups,
+  filterSlotsByGroup,
+  normalizeGroup,
+  pruneSubjects,
+} from '@/importer/group-filter';
 import type { CanonicalTimetable, Subject, TimetableSlot } from '@/domain/timetable';
 import { refreshReminders } from '@/reminders/scheduler';
 import { useImportStore } from '@/store/import-store';
@@ -71,6 +77,7 @@ export default function ImportPreviewScreen() {
       endText: minuteToText(slot.endMinute),
     })),
   );
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [hasExisting, setHasExisting] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -93,11 +100,28 @@ export default function ImportPreviewScreen() {
     [subjects],
   );
 
+  const groups = useMemo(() => distinctGroups(slots), [slots]);
+  // If edits/removals make the selected group disappear, fall back to all.
+  const effectiveGroup =
+    selectedGroup && groups.some((group) => group.toLowerCase() === selectedGroup.toLowerCase())
+      ? selectedGroup
+      : null;
+  const visibleSlots = useMemo(
+    () => filterSlotsByGroup(slots, effectiveGroup),
+    [slots, effectiveGroup],
+  );
+  const visibleSubjects = useMemo(
+    () => pruneSubjects(subjects, visibleSlots),
+    [subjects, visibleSlots],
+  );
+
   const slotWarnings = useMemo(() => {
     const all = new Set<string>();
-    slots.forEach((slot) => slot.warnings.forEach((warning) => all.add(warning)));
+    visibleSlots.forEach((slot) =>
+      slot.warnings.forEach((warning) => all.add(warning)),
+    );
     return [...all];
-  }, [slots]);
+  }, [visibleSlots]);
 
   if (!pending) {
     return (
@@ -145,14 +169,14 @@ export default function ImportPreviewScreen() {
   }
 
   function buildEditedTimetable(): CanonicalTimetable | null {
-    if (!slots.length) {
+    if (!visibleSlots.length) {
       Alert.alert('No lectures left', 'Kam se kam ek lecture rakho, ya import cancel karo.');
       return null;
     }
 
     const editedSlots: TimetableSlot[] = [];
     const seen = new Set<string>();
-    for (const slot of slots) {
+    for (const slot of visibleSlots) {
       const startMinute = textToMinute(slot.startText);
       const endMinute = textToMinute(slot.endText);
       const subject = subjectById.get(slot.subjectId);
@@ -163,7 +187,8 @@ export default function ImportPreviewScreen() {
         );
         return null;
       }
-      const key = `${slot.subjectId}|${slot.day}|${startMinute}|${endMinute}|${slot.group}`;
+      const group = normalizeGroup(slot.group);
+      const key = `${slot.subjectId}|${slot.day}|${startMinute}|${endMinute}|${group.toLowerCase()}`;
       if (seen.has(key)) continue; // duplicate after edits — keep one
       seen.add(key);
       const { startText: _startText, endText: _endText, ...rest } = slot;
@@ -172,6 +197,7 @@ export default function ImportPreviewScreen() {
         startMinute,
         endMinute,
         room: slot.room.trim() || 'TBA',
+        group,
       });
     }
 
@@ -255,7 +281,8 @@ export default function ImportPreviewScreen() {
             {meta.sheetName ? ` • Sheet: ${meta.sheetName}` : ''}
           </Text>
           <Text style={{ color: colors.textSecondary }}>
-            {subjects.length} subjects • {slots.length} lectures/week
+            {visibleSubjects.length} subjects • {visibleSlots.length} lectures/week
+            {effectiveGroup ? ` • Group ${effectiveGroup} + common lectures` : ''}
           </Text>
           {meta.signals.length ? (
             <Text style={{ color: colors.textSecondary }}>
@@ -263,6 +290,48 @@ export default function ImportPreviewScreen() {
             </Text>
           ) : null}
         </View>
+
+        {groups.length > 1 ? (
+          <View
+            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+              Apni division / group choose karo
+            </Text>
+            <Text style={{ color: colors.textSecondary }}>
+              File me {groups.length} groups mile. Ek group choose karne par sirf usi
+              group ke lectures save honge; All/common lectures har group ke saath
+              rahenge.
+            </Text>
+            <View style={styles.dayChips}>
+              {[null, ...groups].map((group) => {
+                const selected = effectiveGroup === group;
+                const count = filterSlotsByGroup(slots, group).length;
+                return (
+                  <Pressable
+                    key={group ?? 'all-groups'}
+                    onPress={() => setSelectedGroup(group)}
+                    style={[
+                      styles.groupChip,
+                      {
+                        backgroundColor: selected
+                          ? colors.accentSubtle
+                          : colors.surfaceContainer,
+                        borderColor: selected ? colors.accent : colors.border,
+                      },
+                    ]}>
+                    <Text
+                      style={{
+                        color: selected ? colors.onAccentSubtle : colors.textPrimary,
+                        fontWeight: '800',
+                      }}>
+                      {group ?? 'All groups'} ({count})
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
 
         {hasExisting ? (
           <View
@@ -295,7 +364,7 @@ export default function ImportPreviewScreen() {
         ) : null}
 
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Subjects</Text>
-        {subjects.map((subject) => (
+        {visibleSubjects.map((subject) => (
           <View
             key={subject.id}
             style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -325,7 +394,7 @@ export default function ImportPreviewScreen() {
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Lectures</Text>
         {DAY_NAMES.map((dayName, index) => {
           const day = index + 1;
-          const daySlots = slots
+          const daySlots = visibleSlots
             .filter((slot) => slot.day === day)
             .sort((a, b) => a.startMinute - b.startMinute);
           if (!daySlots.length) return null;
@@ -413,6 +482,19 @@ export default function ImportPreviewScreen() {
                         style={[inputStyle, styles.flexInput]}
                       />
                     </View>
+                    <View style={styles.row}>
+                      <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>
+                        Group
+                      </Text>
+                      <TextInput
+                        value={slot.group}
+                        onChangeText={(group) => updateSlot(slot.id, { group })}
+                        placeholder="All"
+                        placeholderTextColor={colors.textSecondary}
+                        autoCapitalize="characters"
+                        style={[inputStyle, styles.flexInput]}
+                      />
+                    </View>
                   </View>
                 );
               })}
@@ -466,6 +548,12 @@ const styles = StyleSheet.create({
   },
   dayChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   dayChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  groupChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
   primaryButton: {
     paddingVertical: 15,
     borderRadius: 999,

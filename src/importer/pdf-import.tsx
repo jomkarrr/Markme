@@ -14,6 +14,8 @@ import { z } from 'zod';
 import pdfJsAsset from 'pdfjs-dist/legacy/build/pdf.min.mjs';
 import pdfWorkerAsset from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs';
 
+import { currentAppDefaults } from '@/store/defaults-store';
+
 import { pdfItemsToPendingImport } from './pdf-grid.ts';
 import type { PendingImport } from './types.ts';
 
@@ -267,7 +269,12 @@ interface PdfImportWebViewProps {
 export function PdfImportWebView({ job, onSuccess, onError }: PdfImportWebViewProps) {
   const settledRef = useRef(false);
   const callbacksRef = useRef({ onSuccess, onError });
-  callbacksRef.current = { onSuccess, onError };
+
+  // Keep the latest callbacks available to the timeout/message handlers
+  // without assigning to a ref during render (React lint rule).
+  useEffect(() => {
+    callbacksRef.current = { onSuccess, onError };
+  });
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -338,12 +345,17 @@ export function PdfImportWebView({ job, onSuccess, onError }: PdfImportWebViewPr
     }
 
     try {
-      const pending = pdfItemsToPendingImport(parsed.items, job.fileName, {
-        pageCount: parsed.pageCount,
-        processedPages: parsed.processedPages,
-        truncatedPages: parsed.truncatedPages,
-        truncatedItems: parsed.truncatedItems,
-      });
+      const pending = pdfItemsToPendingImport(
+        parsed.items,
+        job.fileName,
+        {
+          pageCount: parsed.pageCount,
+          processedPages: parsed.processedPages,
+          truncatedPages: parsed.truncatedPages,
+          truncatedItems: parsed.truncatedItems,
+        },
+        currentAppDefaults(),
+      );
       settledRef.current = true;
       callbacksRef.current.onSuccess(pending);
     } catch {

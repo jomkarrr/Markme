@@ -23,6 +23,7 @@ import {
   type AttendanceZone,
 } from '@/domain/attendance';
 import type { CanonicalTimetable } from '@/domain/timetable';
+import { useDefaultsStore } from '@/store/defaults-store';
 import { useTheme } from '@/theme/use-theme';
 import { formatPercent } from '@/utils/date-time';
 
@@ -58,6 +59,9 @@ export default function WhatIfScreen() {
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('overall');
   const [bunkText, setBunkText] = useState('1');
   const [attendText, setAttendText] = useState('0');
+  const defaultTargetPercent = useDefaultsStore(
+    (state) => state.defaultTargetPercent,
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -82,7 +86,7 @@ export default function WhatIfScreen() {
   const selectedSubject = timetable?.subjects.find(
     (subject) => subject.id === selectedSubjectId,
   );
-  const targetPercent = selectedSubject?.targetPercent ?? 75;
+  const targetPercent = selectedSubject?.targetPercent ?? defaultTargetPercent;
 
   const currentCounts = useMemo(() => {
     if (selectedSubjectId === 'overall') {
@@ -265,7 +269,9 @@ export default function WhatIfScreen() {
                 {selectedSubject.name} • Target {selectedSubject.targetPercent}%
               </Text>
             ) : (
-              <Text style={{ color: colors.textSecondary }}>Overall • Target 75%</Text>
+              <Text style={{ color: colors.textSecondary }}>
+                Overall • Target {defaultTargetPercent}%
+              </Text>
             )}
 
             <View

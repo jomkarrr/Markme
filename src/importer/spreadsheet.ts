@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 
 import { detect, parseGrid } from './adapters.ts';
 import { clean, cleanGrid } from './normalize.ts';
-import type { Detection, Grid, PendingImport } from './types.ts';
+import type { Detection, Grid, ImportOptions, PendingImport } from './types.ts';
 
 export const SPREADSHEET_EXTENSIONS = ['xlsx', 'xls', 'csv'] as const;
 
@@ -61,6 +61,7 @@ interface SheetCandidate {
 export function parseSpreadsheetBase64(
   base64: string,
   fileName: string,
+  options: ImportOptions = {},
 ): PendingImport {
   if (!isSpreadsheetFile(fileName)) {
     throw new Error('Only .xlsx, .xls and .csv timetable files are supported.');
@@ -103,7 +104,7 @@ export function parseSpreadsheetBase64(
 
   if (!best) throw new Error('This workbook has no readable sheets.');
 
-  const { timetable, detection } = parseGrid(best.grid);
+  const { timetable, detection } = parseGrid(best.grid, options);
   if (workbook.SheetNames.length > 1) {
     timetable.warnings = [
       `Sheet selected: ${best.sheetName} (of ${workbook.SheetNames.length})`,

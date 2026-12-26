@@ -31,6 +31,7 @@ import type {
   TimetableSlot,
 } from '@/domain/timetable';
 import { refreshReminders } from '@/reminders/scheduler';
+import { useDefaultsStore } from '@/store/defaults-store';
 import { useTheme } from '@/theme/use-theme';
 import {
   canonicalDay,
@@ -72,6 +73,9 @@ export default function AttendanceScreen() {
   const [counts, setCounts] = useState<SubjectAttendanceCounts[]>([]);
   const [dateEvents, setDateEvents] = useState<CalendarEvent[]>([]);
   const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
+  const defaultTargetPercent = useDefaultsStore(
+    (state) => state.defaultTargetPercent,
+  );
 
   const dateKey = toDateKey(selectedDate);
   const day = canonicalDay(selectedDate);
@@ -124,8 +128,8 @@ export default function AttendanceScreen() {
   const overallSummary = useMemo(() => {
     const present = counts.reduce((sum, count) => sum + count.present, 0);
     const absent = counts.reduce((sum, count) => sum + count.absent, 0);
-    return calculateAttendance(present, absent, 75);
-  }, [counts]);
+    return calculateAttendance(present, absent, defaultTargetPercent);
+  }, [counts, defaultTargetPercent]);
 
   function changeDate(days: number) {
     setSelectedDate((current) => {
@@ -232,7 +236,8 @@ export default function AttendanceScreen() {
             </View>
           </View>
           <Text style={{ color: colors.textSecondary }}>
-            {overallSummary.present} present • {overallSummary.absent} absent • Target 75%
+            {overallSummary.present} present • {overallSummary.absent} absent • Target{' '}
+            {defaultTargetPercent}%
           </Text>
           <Text style={[styles.decision, { color: colors.textPrimary }]}>
             {decisionText(overallSummary)}

@@ -19,11 +19,16 @@ import {
 } from '@/backup/schema';
 import { clearTimetableData, restoreBackupData } from '@/db/repository';
 import {
+  LECTURE_DURATION_OPTIONS,
+  TARGET_PERCENT_OPTIONS,
+} from '@/domain/app-defaults';
+import {
   cancelAllReminders,
   ensureNotificationPermission,
   refreshReminders,
 } from '@/reminders/scheduler';
 import type { ReminderSettings } from '@/reminders/types';
+import { useDefaultsStore } from '@/store/defaults-store';
 import { useReminderStore } from '@/store/reminder-store';
 import { useThemeStore } from '@/store/theme-store';
 import type { ColorChoice, ThemeMode } from '@/theme/tokens';
@@ -57,6 +62,18 @@ export default function SettingsScreen() {
   const setColorChoice = useThemeStore((state) => state.setColorChoice);
   const setPureBlack = useThemeStore((state) => state.setPureBlack);
   const [deleting, setDeleting] = useState(false);
+  const defaultTargetPercent = useDefaultsStore(
+    (state) => state.defaultTargetPercent,
+  );
+  const defaultLectureDurationMinutes = useDefaultsStore(
+    (state) => state.defaultLectureDurationMinutes,
+  );
+  const setDefaultTargetPercent = useDefaultsStore(
+    (state) => state.setDefaultTargetPercent,
+  );
+  const setDefaultLectureDurationMinutes = useDefaultsStore(
+    (state) => state.setDefaultLectureDurationMinutes,
+  );
   const reminders = useReminderStore();
   const [reminderBusy, setReminderBusy] = useState(false);
   const [backupBusy, setBackupBusy] = useState<'export' | 'import' | 'restore' | null>(
@@ -217,7 +234,7 @@ export default function SettingsScreen() {
         <View style={styles.heading}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>Settings</Text>
           <Text style={{ color: colors.textSecondary }}>
-            Appearance, reminders, backup aur local data controls.
+            Appearance, defaults, reminders, backup aur local data controls.
           </Text>
         </View>
 
@@ -332,6 +349,87 @@ export default function SettingsScreen() {
           })}
         </View>
 
+
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Defaults</Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}>
+          <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+            Default target percentage
+          </Text>
+          <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>
+            Overall attendance, Sunday summary, aur naye manual/imported/demo
+            subjects ke liye use hoga. Existing subjects ka apna target change
+            nahi hoga.
+          </Text>
+          <View style={styles.chipRow}>
+            {TARGET_PERCENT_OPTIONS.map((target) => {
+              const selected = defaultTargetPercent === target;
+              return (
+                <Pressable
+                  key={target}
+                  onPress={() => {
+                    setDefaultTargetPercent(target);
+                    refreshReminders().catch(() => undefined);
+                  }}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: selected
+                        ? colors.accentSubtle
+                        : colors.surfaceContainer,
+                      borderColor: selected ? colors.accent : colors.border,
+                    },
+                  ]}>
+                  <Text
+                    style={{
+                      color: selected ? colors.onAccentSubtle : colors.textPrimary,
+                      fontWeight: '800',
+                    }}>
+                    {target}%
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+            Default lecture duration
+          </Text>
+          <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>
+            Manual builder ke naye lectures aur import me missing end time ke
+            liye use hoga. Existing lectures change nahi honge.
+          </Text>
+          <View style={styles.chipRow}>
+            {LECTURE_DURATION_OPTIONS.map((minutes) => {
+              const selected = defaultLectureDurationMinutes === minutes;
+              return (
+                <Pressable
+                  key={minutes}
+                  onPress={() => setDefaultLectureDurationMinutes(minutes)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: selected
+                        ? colors.accentSubtle
+                        : colors.surfaceContainer,
+                      borderColor: selected ? colors.accent : colors.border,
+                    },
+                  ]}>
+                  <Text
+                    style={{
+                      color: selected ? colors.onAccentSubtle : colors.textPrimary,
+                      fontWeight: '800',
+                    }}>
+                    {minutes} min
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
 
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Reminders</Text>
         <View

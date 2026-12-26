@@ -7,6 +7,7 @@ import {
   getCalendarEvents,
   getTimetable,
 } from '@/db/repository';
+import { currentAppDefaults } from '@/store/defaults-store';
 import { currentReminderSettings } from '@/store/reminder-store';
 
 import { planReminders } from './planner';
@@ -95,6 +96,7 @@ async function refreshRemindersInternal(
     calendarEvents,
     attendanceRecords,
     settings,
+    defaultTargetPercent: currentAppDefaults().defaultTargetPercent,
   });
 
   for (const reminder of planned) {

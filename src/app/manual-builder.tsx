@@ -20,6 +20,7 @@ import type {
   SubjectKind,
   TimetableSlot,
 } from '@/domain/timetable';
+import { useDefaultsStore } from '@/store/defaults-store';
 import { useTheme } from '@/theme/use-theme';
 import {
   DAY_NAMES,
@@ -69,11 +70,23 @@ const initials = (name: string): string =>
 export default function ManualBuilderScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const defaultTargetPercent = useDefaultsStore(
+    (state) => state.defaultTargetPercent,
+  );
+  const defaultLectureDurationMinutes = useDefaultsStore(
+    (state) => state.defaultLectureDurationMinutes,
+  );
   const counter = useRef(1);
   const nextKey = (prefix: string) => `${prefix}-${counter.current++}`;
 
   const [subjects, setSubjects] = useState<DraftSubject[]>([
-    { key: 'subject-0', name: '', code: '', kind: 'theory', targetText: '75' },
+    {
+      key: 'subject-0',
+      name: '',
+      code: '',
+      kind: 'theory',
+      targetText: String(defaultTargetPercent),
+    },
   ]);
   const [lectures, setLectures] = useState<DraftLecture[]>([
     {
@@ -81,7 +94,7 @@ export default function ManualBuilderScreen() {
       subjectKey: 'subject-0',
       day: 1,
       startText: '09:00',
-      endText: '10:00',
+      endText: minuteToTimeInput(9 * 60 + defaultLectureDurationMinutes),
       room: '',
     },
   ]);
@@ -125,7 +138,13 @@ export default function ManualBuilderScreen() {
     setDirty(true);
     setSubjects((current) => [
       ...current,
-      { key, name: '', code: '', kind: 'theory', targetText: '75' },
+      {
+        key,
+        name: '',
+        code: '',
+        kind: 'theory',
+        targetText: String(defaultTargetPercent),
+      },
     ]);
   }
 
@@ -157,6 +176,12 @@ export default function ManualBuilderScreen() {
       return;
     }
     const last = lectures[lectures.length - 1];
+    const startText = last?.endText ?? '09:00';
+    const startMinute = parseTimeInput(startText) ?? 9 * 60;
+    const endMinute = Math.min(
+      23 * 60 + 59,
+      startMinute + defaultLectureDurationMinutes,
+    );
     setDirty(true);
     setLectures((current) => [
       ...current,
@@ -164,8 +189,8 @@ export default function ManualBuilderScreen() {
         key: nextKey('lecture'),
         subjectKey: last?.subjectKey ?? subjects[0].key,
         day: last?.day ?? 1,
-        startText: last?.endText ?? '09:00',
-        endText: '10:00',
+        startText,
+        endText: minuteToTimeInput(endMinute),
         room: last?.room ?? '',
       },
     ]);

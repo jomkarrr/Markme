@@ -1,6 +1,6 @@
 import { parseGrid } from './adapters.ts';
 import { clean, cleanGrid } from './normalize.ts';
-import type { Grid, PendingImport } from './types.ts';
+import type { Grid, ImportOptions, PendingImport } from './types.ts';
 
 /** One positioned text fragment extracted from a text-based PDF page. */
 export interface PdfTextItem {
@@ -92,9 +92,10 @@ export function pdfItemsToPendingImport(
   items: PdfTextItem[],
   fileName: string,
   extraction: PdfExtractionMeta,
+  options: ImportOptions = {},
 ): PendingImport {
   const grid = pdfItemsToGrid(items);
-  const { timetable, detection } = parseGrid(grid);
+  const { timetable, detection } = parseGrid(grid, options);
 
   const warnings: string[] = [];
   if (extraction.truncatedPages) {

@@ -1,6 +1,8 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 
+import { currentAppDefaults } from '@/store/defaults-store';
+
 import { isSpreadsheetFile, parseSpreadsheetBase64 } from './spreadsheet.ts';
 import type { PendingImport } from './types.ts';
 
@@ -47,5 +49,5 @@ export async function pickSpreadsheetTimetable(): Promise<PendingImport | null> 
   }
 
   const base64 = await file.base64();
-  return parseSpreadsheetBase64(base64, asset.name);
+  return parseSpreadsheetBase64(base64, asset.name, currentAppDefaults());
 }

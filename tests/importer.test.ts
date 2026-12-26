@@ -228,3 +228,84 @@ test('pdf items append across pages and surface truncation warnings', () => {
   );
   assert.ok(pending.meta.signals.some((signal) => signal.includes('20 PDF pages')));
 });
+
+import {
+  distinctGroups,
+  filterSlotsByGroup,
+  normalizeGroup,
+  pruneSubjects,
+} from '../src/importer/group-filter.ts';
+import type { Subject, TimetableSlot } from '../src/domain/timetable.ts';
+
+const groupSlot = (
+  id: string,
+  subjectId: string,
+  group: string,
+): TimetableSlot => ({
+  id,
+  subjectId,
+  day: 1,
+  startMinute: 540,
+  endMinute: 600,
+  room: 'AB1-101',
+  group,
+  slotCode: null,
+  weekPattern: 'every',
+  confidence: 1,
+  warnings: [],
+});
+
+test('group filter keeps selected division plus common lectures', () => {
+  const slots = [
+    groupSlot('a1', 'dsa', 'A'),
+    groupSlot('b1', 'dbms', 'B'),
+    groupSlot('common', 'maths', 'All'),
+    groupSlot('blank', 'os', '  '),
+    groupSlot('a2', 'ai', 'a'),
+  ];
+  assert.deepEqual(distinctGroups(slots), ['A', 'B']);
+  assert.equal(normalizeGroup(''), 'All');
+  assert.equal(normalizeGroup(' all '), 'All');
+  assert.deepEqual(
+    filterSlotsByGroup(slots, 'A').map((slot) => slot.id),
+    ['a1', 'common', 'blank', 'a2'],
+  );
+  assert.deepEqual(
+    filterSlotsByGroup(slots, null).map((slot) => slot.id),
+    ['a1', 'b1', 'common', 'blank', 'a2'],
+  );
+
+  const subjects: Subject[] = ['dsa', 'dbms', 'maths', 'os', 'ai'].map((id) => ({
+    id,
+    code: id.toUpperCase(),
+    name: id,
+    kind: 'theory',
+    faculty: '',
+    color: '#4F46E5',
+    targetPercent: 75,
+  }));
+  assert.deepEqual(
+    pruneSubjects(subjects, filterSlotsByGroup(slots, 'B')).map(
+      (subject) => subject.id,
+    ),
+    ['dbms', 'maths', 'os'],
+  );
+});
+
+test('import defaults set subject target and missing end duration', () => {
+  const result = parseGrid(
+    [
+      ['Subject', 'Code', 'Day', 'Time', 'Room', 'Division'],
+      ['Data Structures', 'CSE2001', 'Monday', '09:00', 'AB1-101', 'A'],
+      ['DBMS', 'CSE2004', 'Tuesday', '10:00', 'AB1-204', 'B'],
+    ],
+    { defaultTargetPercent: 80, defaultLectureDurationMinutes: 45 },
+  );
+  assert.equal(result.detection.adapterId, 'list');
+  assert.ok(result.timetable.subjects.every((subject) => subject.targetPercent === 80));
+  assert.deepEqual(
+    result.timetable.slots.map((slot) => slot.endMinute - slot.startMinute),
+    [45, 45],
+  );
+  assert.deepEqual(distinctGroups(result.timetable.slots), ['A', 'B']);
+});

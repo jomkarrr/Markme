@@ -1,3 +1,4 @@
+import { sanitizeTargetPercent } from '../domain/app-defaults.ts';
 import { calculateAttendance } from '../domain/attendance.ts';
 import type {
   AttendanceRecord,
@@ -22,6 +23,8 @@ export interface ReminderPlanInput {
   calendarEvents: CalendarEvent[];
   attendanceRecords: AttendanceRecord[];
   settings: ReminderSettings;
+  /** Overall-attendance target; subject targets are not changed. */
+  defaultTargetPercent?: number;
   now?: Date;
   horizonDays?: number;
 }
@@ -104,12 +107,13 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
     );
     const present = counted.filter((record) => record.status === 'present').length;
     const absent = counted.filter((record) => record.status === 'absent').length;
-    const summary = calculateAttendance(present, absent, 75);
+    const targetPercent = sanitizeTargetPercent(input.defaultTargetPercent);
+    const summary = calculateAttendance(present, absent, targetPercent);
     const decision =
       summary.percentage === null
         ? 'Abhi attendance data nahi hai.'
         : summary.mustAttend > 0
-          ? `75% ke liye next ${summary.mustAttend} lectures attend karne honge.`
+          ? `${targetPercent}% ke liye next ${summary.mustAttend} lectures attend karne honge.`
           : summary.canSkip > 0
             ? `Tum ${summary.canSkip} lecture${summary.canSkip === 1 ? '' : 's'} safely skip kar sakte ho.`
             : 'Careful zone: next lecture miss mat karo.';
