@@ -30,6 +30,7 @@ import type {
   CanonicalTimetable,
   TimetableSlot,
 } from '@/domain/timetable';
+import { refreshReminders } from '@/reminders/scheduler';
 import { useTheme } from '@/theme/use-theme';
 import {
   canonicalDay,
@@ -138,6 +139,7 @@ export default function AttendanceScreen() {
     try {
       setSavingSlotId(slot.id);
       await saveAttendance(slot.id, slot.subjectId, dateKey, status);
+      refreshReminders().catch(() => undefined);
       setStatusBySlot((current) => ({ ...current, [slot.id]: status }));
       await refreshCounts();
     } catch {
@@ -155,6 +157,7 @@ export default function AttendanceScreen() {
           saveAttendance(slot.id, slot.subjectId, dateKey, 'present'),
         ),
       );
+      refreshReminders().catch(() => undefined);
       setStatusBySlot((current) => ({
         ...current,
         ...Object.fromEntries(todaySlots.map((slot) => [slot.id, 'present' as const])),

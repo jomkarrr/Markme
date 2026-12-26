@@ -51,8 +51,24 @@ MarkMe is under active development. The current build includes:
 - Pure black OLED option for dark theme
 - Graphite, Indigo, Ocean, and Violet colour palettes
 - Local delete control for timetable and attendance data
+- Local reminders (no server/push): next-lecture reminder (5/10/15/30 min
+  before), evening pending-marking reminder, and Sunday weekly summary,
+  each with its own toggle/time in Settings. Permission is requested only
+  when a reminder is enabled. Concrete notifications are planned for a
+  rolling 14-day horizon (capped at 60) so holiday/study-leave dates and
+  already-marked lectures are skipped; the plan refreshes on app open and
+  after timetable/calendar/attendance/settings changes. Android uses a
+  dedicated notification channel. Local notifications are available in
+  Expo Go, but reliable behaviour still needs a development/production
+  build device test
+- Backup export/import: versioned JSON (`markme-backup` v1) containing the
+  canonical timetable, attendance records, calendar events, theme and
+  reminder settings, validated with Zod including cross-reference checks.
+  Export opens the system share sheet; import shows a counts preview and
+  restores transactionally only after destructive confirmation. MarkMe
+  itself uploads nothing
 
-Reminders and backup/export are planned next; they are not complete in the current build yet. The Excel/CSV and PDF parsers are currently validated on synthetic fixtures; real university timetable samples and on-device PDF import still need testing.
+The Excel/CSV and PDF parsers are currently validated on synthetic fixtures; real university timetable samples, on-device PDF import, reminder delivery, and backup share/restore still need device testing.
 
 ## Attendance logic
 
@@ -81,7 +97,9 @@ The default target is 75%, and each subject can carry its own target percentage.
 - Mozilla pdf.js (`pdfjs-dist`) staged as local assets and run in a hidden
   `react-native-webview` for on-device text-PDF extraction
 - `expo-asset` + `expo-file-system` for staging the PDF reader in cache
-- Zod for validating WebView extraction messages (and upcoming backup data)
+- `expo-notifications` for on-device local reminders (no push server)
+- `expo-sharing` + `expo-document-picker` for backup export/import
+- Zod for validating WebView extraction messages and backup data
 
 MarkMe is intentionally **local-first and no-login**. There is no Supabase, cloud account, backend, or university-portal scraping in the current architecture.
 
@@ -119,6 +137,12 @@ Importer tests (synthetic grid/list/XLSX/CSV/PDF-text fixtures):
 npm run test:importer
 ```
 
+Backup schema/round-trip and reminder planner tests:
+
+```bash
+npm run test:backup
+```
+
 ## Project structure
 
 ```text
@@ -128,6 +152,8 @@ src/
   db/         SQLite setup and repository functions
   domain/     Canonical timetable types and attendance logic
   importer/   Excel/CSV + text-PDF import engine
+  reminders/  Local reminder planner + notification scheduler
+  backup/     Versioned JSON backup schema + export/import service
   store/      Zustand stores
   theme/      Theme tokens and useTheme hook
   utils/      Date/time helpers
@@ -141,11 +167,11 @@ src/
 4. ~~Manual timetable builder~~ ✅
 5. ~~Calendar holidays, exams, and no-class blocks~~ ✅
 6. ~~What-if bunk simulator~~ ✅
-7. Local reminders and weekly summary
-8. Backup export/import
+7. ~~Local reminders and weekly summary~~ ✅ (device test pending)
+8. ~~Backup export/import~~ ✅ (device test pending)
 9. Real timetable sample testing and parser accuracy improvements
 10. VIT FFCS slot-mapping pack
 
 ## Privacy
 
-Timetable and attendance data are stored locally in SQLite on the device. MarkMe does not ask for a university-portal password and does not upload attendance data to a server. Imported Excel/CSV/PDF files are read on the device only; the staged PDF copy used during extraction is deleted from cache afterwards, and the original file is never uploaded anywhere.
+Timetable and attendance data are stored locally in SQLite on the device. MarkMe does not ask for a university-portal password and does not upload attendance data to a server. Imported Excel/CSV/PDF files are read on the device only; the staged PDF copy used during extraction is deleted from cache afterwards, and the original file is never uploaded anywhere. Reminders are scheduled locally on the device. A backup file goes only where you choose to save/share it.

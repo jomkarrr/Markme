@@ -20,6 +20,7 @@ import {
 } from '@/db/repository';
 import { calculateAttendance } from '@/domain/attendance';
 import { demoTimetable } from '@/domain/demo-timetable';
+import { refreshReminders } from '@/reminders/scheduler';
 import type {
   AttendanceRecord,
   CanonicalTimetable,
@@ -164,6 +165,7 @@ export default function HomeScreen() {
     try {
       setLoadingDemo(true);
       await replaceTimetable(demoTimetable);
+      refreshReminders().catch(() => undefined);
       await loadDashboard();
       router.push('/timetable');
     } catch {

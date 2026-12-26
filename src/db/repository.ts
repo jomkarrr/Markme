@@ -10,6 +10,8 @@ import type {
   WeekPattern,
 } from '@/domain/timetable';
 
+import type { MarkMeBackup } from '@/backup/schema';
+
 import { getDatabase } from './database';
 
 interface SubjectRow {
@@ -305,4 +307,105 @@ export async function saveCalendarEvent(event: CalendarEvent): Promise<void> {
 export async function deleteCalendarEvent(id: string): Promise<void> {
   const db = await getDatabase();
   await db.runAsync('DELETE FROM calendar_events WHERE id = ?', id);
+}
+
+export async function getAllAttendanceRecords(): Promise<AttendanceRecord[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<AttendanceRow>(
+    'SELECT * FROM attendance_records ORDER BY date, slot_id',
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    slotId: row.slot_id,
+    subjectId: row.subject_id,
+    date: row.date,
+    status: row.status,
+    updatedAt: row.updated_at,
+  }));
+}
+
+/**
+ * Restores a validated backup in one transaction: timetable, attendance and
+ * calendar events are fully replaced. Theme/reminder settings live in
+ * AsyncStorage stores and are applied by the caller after this succeeds.
+ */
+export async function restoreBackupData(backup: MarkMeBackup): Promise<void> {
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM attendance_records');
+    await db.runAsync('DELETE FROM timetable_slots');
+    await db.runAsync('DELETE FROM subjects');
+    await db.runAsync('DELETE FROM calendar_events');
+
+    for (const subject of backup.timetable.subjects) {
+      await db.runAsync(
+        `INSERT INTO subjects
+          (id, code, name, kind, faculty, color, target_percent, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        subject.id,
+        subject.code,
+        subject.name,
+        subject.kind,
+        subject.faculty,
+        subject.color,
+        subject.targetPercent,
+        now,
+        now,
+      );
+    }
+
+    for (const slot of backup.timetable.slots) {
+      await db.runAsync(
+        `INSERT INTO timetable_slots
+          (id, subject_id, day, start_minute, end_minute, room, group_name,
+           slot_code, week_pattern, confidence, warnings, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        slot.id,
+        slot.subjectId,
+        slot.day,
+        slot.startMinute,
+        slot.endMinute,
+        slot.room,
+        slot.group,
+        slot.slotCode,
+        slot.weekPattern,
+        slot.confidence,
+        JSON.stringify(slot.warnings),
+        now,
+        now,
+      );
+    }
+
+    for (const record of backup.attendanceRecords) {
+      await db.runAsync(
+        `INSERT INTO attendance_records
+          (id, slot_id, subject_id, date, status, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        record.id,
+        record.slotId,
+        record.subjectId,
+        record.date,
+        record.status,
+        record.updatedAt,
+      );
+    }
+
+    for (const event of backup.calendarEvents) {
+      await db.runAsync(
+        `INSERT INTO calendar_events
+          (id, title, start_date, end_date, type, note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        event.id,
+        event.title,
+        event.startDate,
+        event.endDate,
+        event.type,
+        event.note,
+        now,
+        now,
+      );
+    }
+  });
 }

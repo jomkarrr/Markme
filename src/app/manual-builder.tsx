@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getTimetable, replaceTimetable } from '@/db/repository';
+import { refreshReminders } from '@/reminders/scheduler';
 import type {
   CanonicalTimetable,
   Subject,
@@ -351,6 +352,7 @@ export default function ManualBuilderScreen() {
     try {
       setSaving(true);
       await replaceTimetable(buildTimetable());
+      refreshReminders().catch(() => undefined);
       router.replace('/timetable');
     } catch {
       Alert.alert('Timetable save nahi hua', 'Database me kuch problem aayi. Dobara try karo.');

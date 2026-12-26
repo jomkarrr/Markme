@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getTimetable, replaceTimetable } from '@/db/repository';
 import type { CanonicalTimetable, Subject, TimetableSlot } from '@/domain/timetable';
+import { refreshReminders } from '@/reminders/scheduler';
 import { useImportStore } from '@/store/import-store';
 import { useTheme } from '@/theme/use-theme';
 import { formatTime } from '@/utils/date-time';
@@ -198,6 +199,7 @@ export default function ImportPreviewScreen() {
     try {
       setSaving(true);
       await replaceTimetable(edited);
+      refreshReminders().catch(() => undefined);
       clearPending();
       router.replace('/timetable');
     } catch {

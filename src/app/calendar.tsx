@@ -23,6 +23,7 @@ import type {
   CalendarEventType,
   CanonicalTimetable,
 } from '@/domain/timetable';
+import { refreshReminders } from '@/reminders/scheduler';
 import { useTheme } from '@/theme/use-theme';
 import {
   DAY_SHORT,
@@ -200,6 +201,7 @@ export default function CalendarScreen() {
         endDate: draft.endDate,
         note: draft.note.trim(),
       });
+      refreshReminders().catch(() => undefined);
       setSelectedDate(draft.startDate);
       const start = dateFromKey(draft.startDate);
       if (start) setCursor({ year: start.getFullYear(), month: start.getMonth() });
@@ -221,6 +223,7 @@ export default function CalendarScreen() {
         onPress: async () => {
           try {
             await deleteCalendarEvent(event.id);
+            refreshReminders().catch(() => undefined);
             if (draft?.id === event.id) setDraft(null);
             await loadData();
           } catch {
