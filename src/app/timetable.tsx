@@ -2,7 +2,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,12 +9,10 @@ import {
 } from 'react-native';
 
 import {
-  AppIcon,
   Card,
   Chip,
   EmptyState,
   IconBadge,
-  ListRow,
   Screen,
   ScreenHeader,
   SectionTitle,
@@ -280,58 +277,6 @@ export default function TimetableScreen() {
             </View>
           )}
 
-          <SectionTitle
-            title="Week overview"
-            subtitle="Tap a day to view it above"
-          />
-          <View style={styles.weekStack}>
-            {DAY_NAMES.map((dayName, index) => {
-              const day = index + 1;
-              const slots = slotsByDay.get(day) ?? [];
-              if (slots.length === 0) return null;
-              return (
-                <View key={dayName} style={styles.daySection}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`View ${dayName}`}
-                    onPress={() => setSelectedDay(day)}
-                    style={({ pressed }) => [
-                      styles.dayHeader,
-                      { opacity: pressed ? 0.72 : 1 },
-                    ]}>
-                    <Text style={[styles.dayTitle, { color: colors.textPrimary }]}>
-                      {dayName}
-                    </Text>
-                    {day === today ? <Chip label="Today" selected /> : null}
-                    <View style={styles.spacer} />
-                    <Text style={[styles.caption, { color: colors.textSecondary }]}>
-                      {slots.length} lecture{slots.length === 1 ? '' : 's'}
-                    </Text>
-                    <AppIcon name="chevron" size={18} color={colors.textSecondary} />
-                  </Pressable>
-                  <View style={styles.stack}>
-                    {slots.map((slot) => {
-                      const subject = subjectById.get(slot.subjectId);
-                      const tone = kindTone(subject?.kind);
-                      return (
-                        <ListRow
-                          key={slot.id}
-                          icon={kindIcon(subject?.kind)}
-                          tone={tone}
-                          title={subject?.name ?? 'Unknown subject'}
-                          subtitle={`${formatTime(slot.startMinute)} – ${formatTime(slot.endMinute)}${slot.room ? ` • ${slot.room}` : ''}`}
-                          onPress={() => setSelectedDay(day)}
-                          trailing={
-                            <Chip label={kindLabel(subject?.kind)} tone={tone} selected />
-                          }
-                        />
-                      );
-                    })}
-                  </View>
-                </View>
-              );
-            })}
-          </View>
         </>
       )}
     </Screen>
@@ -341,12 +286,10 @@ export default function TimetableScreen() {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   flexText: { flex: 1, gap: 3, minWidth: 0 },
-  spacer: { flex: 1 },
   caption: { fontSize: 12.5, lineHeight: 17 },
   statsRow: { flexDirection: 'row', gap: spacing.md },
   dayChips: { gap: spacing.sm, paddingRight: spacing.lg },
   stack: { gap: spacing.md },
-  weekStack: { gap: spacing.xl },
   timelineCard: { paddingVertical: 14 },
   timelineRow: { flexDirection: 'row', gap: spacing.lg },
   timeRail: { width: 74, alignItems: 'flex-start', gap: 4 },
@@ -356,12 +299,4 @@ const styles = StyleSheet.create({
   slotHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   rowTitle: { fontSize: 16, lineHeight: 21, fontWeight: '800' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  daySection: { gap: spacing.md },
-  dayHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: 2,
-  },
-  dayTitle: { fontSize: 19, lineHeight: 24, fontWeight: '800', letterSpacing: -0.3 },
 });
