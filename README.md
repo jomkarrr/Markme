@@ -189,3 +189,8 @@ src/
 ## Privacy
 
 Timetable and attendance data are stored locally in SQLite on the device. MarkMe does not ask for a university-portal password and does not upload attendance data to a server. Imported Excel/CSV/PDF files are read on the device only; the staged PDF copy used during extraction is deleted from cache afterwards, and the original file is never uploaded anywhere. Reminders are scheduled locally on the device. A backup file goes only where you choose to save/share it.
+
+---
+> Last updated: 31 Dec 2026
+> Status: Actively maintained.
+> Focus: Clean code & clear docs.
